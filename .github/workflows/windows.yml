@@ -16,6 +16,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
+          $stressExe = Get-ChildItem build/plugin_stress_tests_artefacts/Release -Filter *.exe | Select-Object -First 1
+          if (-not $stressExe) { Write-Host "::error::Stress test executable missing"; exit 1 }
+          & $stressExe.FullName 2>&1 | Tee-Object -FilePath stress-log.txt
+          $stressCode = $LASTEXITCODE
+          if ($stressCode -ne 0) {
+            Get-Content stress-log.txt | Select-Object -Last 60 | ForEach-Object { Write-Host "::error::$($_)" }
+            Write-Host "::error::plugin_stress exit $stressCode"
+            exit $stressCode
+          }
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath test-log.txt
           $code = $LASTEXITCODE
           if ($code -ne 0) {
