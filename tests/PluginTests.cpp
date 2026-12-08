@@ -44,6 +44,36 @@ int main() {
     assert(near(param(restored,"pitch").getValue(),param(p,"pitch").getValue()));
     assert(near(param(restored,"fine").getValue(),param(p,"fine").getValue()));
     assert(near(param(restored,"formant").getValue(),param(p,"formant").getValue()));
+    // Presets round-trip all parameter values, reject bad content without
+    // partially applying state, and leave project-state serialization intact.
+    set(p,"input",-6); set(p,"output",4); set(p,"mix",42); set(p,"character",17); set(p,"bypass",1);
+    const juce::File preset = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                  .getNonexistentChildFile("halcyon-preset-test", ".hspreset", false);
+    assert(p.savePresetFile(preset));
+    juce::MemoryBlock presetData;
+    assert(preset.loadFileAsData(presetData));
+    std::vector<float> expected;
+    for (auto* parameter : p.getParameters()) expected.push_back(parameter->getValue());
+    for (auto* parameter : p.getParameters()) parameter->setValueNotifyingHost(parameter->getDefaultValue());
+    assert(p.loadPresetFile(preset));
+    for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
+    auto tree = p.getParametersState().copyState();
+    tree.setProperty("schemaVersion",1,nullptr);
+    auto checkRejected = [&](const juce::ValueTree& invalid) {
+        auto xml=invalid.createXml(); assert(xml != nullptr);
+        juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary(*xml,data);
+        assert(!p.applyPresetData(data.getData(),int(data.getSize())));
+        for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
+    };
+    { auto bad=tree.createCopy(); bad.setProperty("schemaVersion",2,nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); bad.removeChild(0,nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); bad.getChild(1).setProperty("id",bad.getChild(0).getProperty("id"),nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","invalid",nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value",1000000,nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","nan",nullptr); checkRejected(bad); }
+    assert(!p.applyPresetData(nullptr,0));
+    assert(!p.loadPresetFile(preset.getSiblingFile("does-not-exist.hspreset")));
+    assert(preset.deleteFile());
     // Bypass is raw input with same delay, independent of gains.
     set(p,"input",24); set(p,"output",24); set(p,"bypass",1);
     p.prepareToPlay(48000,128);

@@ -16,11 +16,16 @@ public:
     void resized() override;
 private:
     void timerCallback() override;
+    void choosePreset(bool save);
     void drawMeter(juce::Graphics&, int x, int y, float level);
     HalcyonProcessor& processor;
     HalcyonLook look;
     juce::Slider pitch, fine, mix, character, input, output;
     juce::ToggleButton formant{"PRESERVE FORMANTS"}, bypass{"BYPASS"};
+    juce::TextButton loadPreset{"LOAD"}, savePreset{"SAVE"};
+    juce::Label presetStatus;
+    std::unique_ptr<juce::FileChooser> presetChooser;
+    bool presetDialogOpen = false;
     using SliderAttach = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttach = juce::AudioProcessorValueTreeState::ButtonAttachment;
     std::unique_ptr<SliderAttach> pitchAttach, fineAttach, mixAttach, characterAttach, inputAttach, outputAttach;

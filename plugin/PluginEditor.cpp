@@ -16,6 +16,8 @@ HalcyonLook::HalcyonLook() {
     setColour(juce::Slider::textBoxTextColourId, amber);
     setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff111213));
     setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xff464544));
+    setColour(juce::TextButton::buttonColourId, juce::Colour(0xff252627));
+    setColour(juce::TextButton::textColourOffId, cream);
     setColour(juce::ToggleButton::textColourId, cream);
     setColour(juce::ToggleButton::tickColourId, amber);
     setColour(juce::ToggleButton::tickDisabledColourId, juce::Colours::grey);
@@ -59,6 +61,16 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     formant.setTooltip("Experimental vocal formant preservation.");
     bypass.setTooltip("When checked, only latency-aligned untrimmed input is heard.");
     addAndMakeVisible(formant); addAndMakeVisible(bypass);
+    loadPreset.setTooltip("Load a HALCYON preset file.");
+    savePreset.setTooltip("Save the current parameters to a HALCYON preset file.");
+    loadPreset.onClick = [this] { choosePreset(false); };
+    savePreset.onClick = [this] { choosePreset(true); };
+    addAndMakeVisible(loadPreset); addAndMakeVisible(savePreset);
+    presetStatus.setColour(juce::Label::textColourId, cream.withAlpha(0.8f));
+    presetStatus.setFont(juce::Font(11.0f));
+    presetStatus.setJustificationType(juce::Justification::centredRight);
+    presetStatus.setText("USER PRESETS",juce::dontSendNotification);
+    addAndMakeVisible(presetStatus);
     auto& state=processor.getParametersState();
     pitchAttach=std::make_unique<SliderAttach>(state,"pitch",pitch);
     fineAttach=std::make_unique<SliderAttach>(state,"fine",fine);
@@ -80,6 +92,9 @@ void HalcyonEditor::resized() {
     input.setBounds(332,423,78,78);
     output.setBounds(440,423,78,78);
     bypass.setBounds(585,447,125,26);
+    presetStatus.setBounds(346,21,210,24);
+    loadPreset.setBounds(568,21,72,25);
+    savePreset.setBounds(646,21,72,25);
 }
 void HalcyonEditor::drawMeter(juce::Graphics& g,int x,int y,float level) {
     g.setColour(juce::Colour(0xff101112)); g.fillRoundedRectangle(float(x),float(y),14,124,3);
@@ -119,4 +134,31 @@ void HalcyonEditor::timerCallback() {
     inMeter=std::max(processor.takeInputPeak(),inMeter*0.85f);
     outMeter=std::max(processor.takeOutputPeak(),outMeter*0.85f);
     repaint(80,130,90,135);
+}
+
+void HalcyonEditor::choosePreset(bool save) {
+    if (presetDialogOpen) return;
+    const auto home=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+    presetChooser=std::make_unique<juce::FileChooser>(save ? "Save HALCYON preset" : "Load HALCYON preset",
+                                                      save ? home.getChildFile("Preset.hspreset") : home, "*.hspreset");
+    presetDialogOpen=true;
+    const int flags = (save ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting
+                            : juce::FileBrowserComponent::openMode) | juce::FileBrowserComponent::canSelectFiles;
+    juce::Component::SafePointer<HalcyonEditor> safe(this);
+    presetChooser->launchAsync(flags, [safe, save](const juce::FileChooser& chooser) {
+        if (auto* editor=safe.getComponent()) {
+            editor->presetDialogOpen=false;
+            auto file=chooser.getResult();
+            if (file == juce::File{}) return; // Cancel leaves state unchanged.
+            if (save && !file.hasFileExtension("hspreset")) {
+                // Avoid silently overwriting a different file after the
+                // chooser has already checked the unmodified name.
+                editor->presetStatus.setText("USE .hspreset", juce::dontSendNotification);
+                return;
+            }
+            const bool ok = save ? editor->processor.savePresetFile(file) : editor->processor.loadPresetFile(file);
+            editor->presetStatus.setText(ok ? (save ? "SAVED: " : "LOADED: ")+file.getFileNameWithoutExtension()
+                                            : (save ? "SAVE FAILED" : "INVALID PRESET"), juce::dontSendNotification);
+        }
+    });
 }

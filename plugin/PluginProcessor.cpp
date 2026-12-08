@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cmath>
+#include <charconv>
+#include <system_error>
 
 namespace {
 float finiteOr(float v, float fallback) noexcept { return std::isfinite(v) ? v : fallback; }
@@ -132,6 +134,45 @@ void HalcyonProcessor::setStateInformation(const void* data, int size) {
         if (xml->hasTagName("HALCYON_STATE") && xml->getIntAttribute("schemaVersion", 0) == 1)
             parameters.replaceState(juce::ValueTree::fromXml(*xml));
     }
+}
+bool HalcyonProcessor::savePresetFile(const juce::File& file) {
+    juce::MemoryBlock state;
+    getStateInformation(state);
+    return state.getSize() > 0 && file.replaceWithData(state.getData(), state.getSize());
+}
+bool HalcyonProcessor::loadPresetFile(const juce::File& file) {
+    constexpr juce::int64 maxPresetSize = 1024 * 1024;
+    const auto size = file.getSize();
+    if (!file.existsAsFile() || size <= 0 || size > maxPresetSize) return false;
+    juce::MemoryBlock data;
+    if (!file.loadFileAsData(data) || data.getSize() != static_cast<size_t>(size)) return false;
+    return applyPresetData(data.getData(), static_cast<int>(data.getSize()));
+}
+bool HalcyonProcessor::applyPresetData(const void* data, int size) {
+    if (data == nullptr || size <= 0 || size > 1024 * 1024) return false;
+    auto xml = getXmlFromBinary(data, size);
+    if (!xml || !xml->hasTagName("HALCYON_STATE") || xml->getIntAttribute("schemaVersion", 0) != 1)
+        return false;
+    const auto tree = juce::ValueTree::fromXml(*xml);
+    if (!tree.isValid() || tree.getNumChildren() != getParameters().size()) return false;
+    juce::StringArray seen;
+    for (const auto child : tree) {
+        if (!child.hasType("PARAM") || !child.hasProperty("id") || !child.hasProperty("value") || child.getNumChildren() != 0)
+            return false;
+        const auto id = child.getProperty("id").toString();
+        auto* parameter = parameters.getParameter(id);
+        if (parameter == nullptr || seen.contains(id)) return false;
+        seen.add(id);
+        const auto valueText = child.getProperty("value").toString().toStdString();
+        double value = 0.0;
+        const auto result = std::from_chars(valueText.data(), valueText.data()+valueText.size(), value);
+        if (result.ec != std::errc{} || result.ptr != valueText.data()+valueText.size() || !std::isfinite(value)) return false;
+        const auto range = parameter->getNormalisableRange();
+        if (value < range.start || value > range.end) return false;
+        if (parameter->isBoolean() && value != 0.0 && value != 1.0) return false;
+    }
+    parameters.replaceState(tree); // APVTS sends parameter changes to the host.
+    return true;
 }
 juce::AudioProcessorParameter* HalcyonProcessor::getBypassParameter() const {
     return parameters.getParameter("bypass");
