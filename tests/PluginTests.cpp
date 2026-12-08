@@ -46,7 +46,7 @@ int main() {
     assert(near(param(restored,"formant").getValue(),param(p,"formant").getValue()));
     // Presets round-trip all parameter values, reject bad content without
     // partially applying state, and leave project-state serialization intact.
-    set(p,"input",-6); set(p,"output",4); set(p,"mix",42); set(p,"character",17); set(p,"bypass",1); set(p,"mode",2);
+    set(p,"input",-6); set(p,"output",4); set(p,"mix",42); set(p,"character",17); set(p,"bypass",1); set(p,"mode",2); set(p,"stereo_link",0);
     const juce::File preset = juce::File::getSpecialLocation(juce::File::tempDirectory)
                                   .getNonexistentChildFile("halcyon-preset-test", ".hspreset", false);
     assert(p.savePresetFile(preset));
@@ -58,7 +58,7 @@ int main() {
     assert(p.loadPresetFile(preset));
     for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
     auto tree = p.getParametersState().copyState();
-    tree.setProperty("schemaVersion",3,nullptr);
+    tree.setProperty("schemaVersion",4,nullptr);
     auto checkRejected = [&](const juce::ValueTree& invalid) {
         auto xml=invalid.createXml(); assert(xml != nullptr);
         juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary(*xml,data);
@@ -74,11 +74,12 @@ int main() {
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value",1000000,nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","nan",nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); for (auto child : bad) if (child.getProperty("id").toString()=="mode") child.setProperty("value",0.5,nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); for (auto child : bad) if (child.getProperty("id").toString()=="stereo_link") child.setProperty("value",0.5,nullptr); checkRejected(bad); }
     // Version 1 presets and project states predate stereo width and must
     // restore its neutral default, not whatever the current instance uses.
     auto legacy=tree.createCopy();
     for (int i=legacy.getNumChildren()-1;i>=0;--i)
-        if (legacy.getChild(i).getProperty("id").toString()=="stereo_width" || legacy.getChild(i).getProperty("id").toString()=="mode") legacy.removeChild(i,nullptr);
+        if (legacy.getChild(i).getProperty("id").toString()=="stereo_width" || legacy.getChild(i).getProperty("id").toString()=="mode" || legacy.getChild(i).getProperty("id").toString()=="stereo_link") legacy.removeChild(i,nullptr);
     legacy.setProperty("schemaVersion",1,nullptr);
     juce::MemoryBlock legacyData;
     auto legacyXml=legacy.createXml(); assert(legacyXml != nullptr);
@@ -87,13 +88,15 @@ int main() {
     assert(p.applyPresetData(legacyData.getData(),int(legacyData.getSize())));
     assert(near(param(p,"stereo_width").getValue(),0.5f));
     assert(near(param(p,"mode").getValue(),0.0f));
-    set(p,"stereo_width",0); set(p,"mode",2);
+    assert(near(param(p,"stereo_link").getValue(),1.0f));
+    set(p,"stereo_width",0); set(p,"mode",2); set(p,"stereo_link",0);
     p.setStateInformation(legacyData.getData(),int(legacyData.getSize()));
     assert(near(param(p,"stereo_width").getValue(),0.5f));
     assert(near(param(p,"mode").getValue(),0.0f));
+    assert(near(param(p,"stereo_link").getValue(),1.0f));
     auto v2=tree.createCopy();
     for(int i=v2.getNumChildren()-1;i>=0;--i)
-        if(v2.getChild(i).getProperty("id").toString()=="mode") v2.removeChild(i,nullptr);
+        if(v2.getChild(i).getProperty("id").toString()=="mode" || v2.getChild(i).getProperty("id").toString()=="stereo_link") v2.removeChild(i,nullptr);
     v2.setProperty("schemaVersion",2,nullptr);
     juce::MemoryBlock v2data; auto v2xml=v2.createXml(); assert(v2xml != nullptr);
     juce::AudioProcessor::copyXmlToBinary(*v2xml,v2data);
@@ -101,6 +104,18 @@ int main() {
     assert(near(param(p,"mode").getValue(),0.0f));
     set(p,"mode",2); p.setStateInformation(v2data.getData(),int(v2data.getSize()));
     assert(near(param(p,"mode").getValue(),0.0f));
+    assert(near(param(p,"stereo_link").getValue(),1.0f));
+    auto v3=tree.createCopy();
+    for(int i=v3.getNumChildren()-1;i>=0;--i)
+        if(v3.getChild(i).getProperty("id").toString()=="stereo_link") v3.removeChild(i,nullptr);
+    v3.setProperty("schemaVersion",3,nullptr);
+    juce::MemoryBlock v3data; auto v3xml=v3.createXml(); assert(v3xml != nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*v3xml,v3data);
+    set(p,"stereo_link",0); assert(p.applyPresetData(v3data.getData(),int(v3data.getSize())));
+    assert(near(param(p,"stereo_link").getValue(),1.0f));
+    assert(near(param(p,"mode").getValue(),1.0f)); // stored mode 2, normalized
+    set(p,"stereo_link",0); p.setStateInformation(v3data.getData(),int(v3data.getSize()));
+    assert(near(param(p,"stereo_link").getValue(),1.0f));
     assert(!p.applyPresetData(nullptr,0));
     p.setStateInformation(nullptr,0);
     assert(!p.loadPresetFile(preset.getSiblingFile("does-not-exist.hspreset")));
@@ -157,6 +172,26 @@ int main() {
     for(int i=0;i<modeLength;++i) { softDiff=std::max(softDiff,std::abs(double(modes[0][i]-modes[1][i]))); punchDiff=std::max(punchDiff,std::abs(double(modes[0][i]-modes[2][i]))); }
     assert(softDiff>1e-5 && punchDiff>1e-5);
     set(p,"mode",0);
+    // Stereo Link uses distinct linked/apart engine configurations. This
+    // comparison is functional only, not a phase-coherence quality verdict.
+    std::vector<float> linkOutput[2];
+    for(int linked=0;linked<2;++linked) {
+        set(p,"stereo_link",float(linked)); p.prepareToPlay(48000,128);
+        for(int pos=0;pos<48000;) {
+            const int n=std::min(137,48000-pos); juce::AudioBuffer<float> b(2,n);
+            for(int i=0;i<n;++i) {
+                b.setSample(0,i,float(.2*std::sin(2*3.141592653589793*220*(pos+i)/48000)));
+                b.setSample(1,i,float(.16*std::sin(2*3.141592653589793*337*(pos+i)/48000)));
+            }
+            p.processBlock(b,midi);
+            for(int i=0;i<n;++i) linkOutput[linked].push_back(b.getSample(0,i));
+            pos+=n;
+        }
+    }
+    double linkDiff=0;
+    for(int i=24000;i<48000;++i) linkDiff=std::max(linkDiff,std::abs(double(linkOutput[0][i]-linkOutput[1][i])));
+    assert(linkDiff>1e-5);
+    set(p,"stereo_link",1);
     // Wet 0% width produces a mono stereo output without affecting dry mix.
     set(p,"stereo_width",0); set(p,"pitch",0); set(p,"mix",100);
     p.prepareToPlay(48000,128);

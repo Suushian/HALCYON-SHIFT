@@ -64,7 +64,8 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) addAndMakeVisible(*slider);
     formant.setTooltip("Experimental vocal formant preservation.");
     bypass.setTooltip("When checked, only latency-aligned untrimmed input is heard.");
-    addAndMakeVisible(formant); addAndMakeVisible(bypass);
+    stereoLink.setTooltip("Linked uses mid/side coherence; unchecked processes left and right apart. No effect for mono. Experimental and CPU intensive.");
+    addAndMakeVisible(formant); addAndMakeVisible(bypass); addAndMakeVisible(stereoLink);
     mode.addItem("NEUTRAL",1); mode.addItem("SOFT",2); mode.addItem("PUNCH",3);
     mode.setTooltip("Wet transient shaping after pitch: neutral, soften or accent. Experimental; no transient reconstruction.");
     addAndMakeVisible(mode);
@@ -88,6 +89,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     stereoAttach=std::make_unique<SliderAttach>(state,"stereo_width",stereo);
     formantAttach=std::make_unique<ButtonAttach>(state,"formant",formant);
     bypassAttach=std::make_unique<ButtonAttach>(state,"bypass",bypass);
+    stereoLinkAttach=std::make_unique<ButtonAttach>(state,"stereo_link",stereoLink);
     modeAttach=std::make_unique<ComboAttach>(state,"mode",mode);
     setSize(760,520); startTimerHz(30);
 }
@@ -96,6 +98,7 @@ void HalcyonEditor::resized() {
     pitch.setBounds(283,107,194,194);
     mix.setBounds(559,137,112,112);
     character.setBounds(559,273,112,112);
+    stereoLink.setBounds(61,277,170,25);
     formant.setBounds(61,307,170,25);
     mode.setBounds(61,361,170,26);
     fine.setBounds(180,423,78,78);

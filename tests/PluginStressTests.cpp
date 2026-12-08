@@ -54,6 +54,7 @@ int main() {
             set(p,"character",float(step%3)*50.f);
             set(p,"stereo_width",float(step%3)*100.f);
             set(p,"mode",float(step%3));
+            set(p,"stereo_link",float((step/8)%2));
             set(p,"formant",float(step%2));
             set(p,"bypass",float((step/16)%2));
             juce::AudioBuffer<float> buffer(channels,count);
@@ -93,6 +94,10 @@ int main() {
                 }
         }
         if (news.load()!=0) { std::cerr << "reset allocations=" << news.load() << "\n"; std::abort(); }
+        if (p.getEngineDiagnosticCount()!=0) {
+            std::cerr << "engine diagnostics=" << p.getEngineDiagnosticCount() << " rate=" << rate << " channels=" << channels << "\n";
+            std::abort();
+        }
         std::cerr << "reset complete\n";
         // Re-prepare must discard old delay contents; dry silence must stay silent.
         set(p,"bypass",1); p.releaseResources(); p.prepareToPlay(rate,128);

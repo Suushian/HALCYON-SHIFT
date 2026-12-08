@@ -17,3 +17,7 @@
 ## schema 3 — Transient Mode
 
 قالب state/preset به schema 3 ارتقا یافته و `mode` را ذخیره می‌کند. schemaهای 1 و 2 به Neutral مهاجرت می‌کنند؛ در schema 1 عرض استریو نیز 100٪ می‌شود. انتخاب خارج از بازه یا غیرصحیح رد می‌شود. آزمایش و نتیجهٔ Windows برای تغییر جدید باید بر اساس commit مربوط بررسی شود.
+
+## schema 4 — Stereo Link
+
+قالب state/preset آزمایشی schema 4 پارامتر `stereo_link` را نگه می‌دارد. schemaهای 1، 2 و 3 به Stereo Link روشن مهاجرت می‌کنند و migration مربوط به mode و width نیز حفظ می‌شود. اعتبارسنجی، مقادیر غیر Boolean را رد می‌کند. نتیجهٔ Windows و آزمون واقعی پروژه برای commit مربوط باید جداگانه بررسی شوند.

@@ -33,6 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HalcyonProcessor::createPara
         juce::NormalisableRange<float>{0.0f, 200.0f, 0.1f}, 100.0f));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"mode", 1}, "Transient Mode",
         juce::StringArray{"Neutral", "Soft", "Punch"}, 0));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"stereo_link", 1}, "Stereo Link", true));
     return layout;
 }
 HalcyonProcessor::HalcyonProcessor()
@@ -43,7 +44,8 @@ HalcyonProcessor::HalcyonProcessor()
       bypass(parameters.getRawParameterValue("bypass")), pitch(parameters.getRawParameterValue("pitch")),
       fine(parameters.getRawParameterValue("fine")), mix(parameters.getRawParameterValue("mix")),
       character(parameters.getRawParameterValue("character")), formant(parameters.getRawParameterValue("formant")),
-      stereoWidth(parameters.getRawParameterValue("stereo_width")), mode(parameters.getRawParameterValue("mode")) {}
+      stereoWidth(parameters.getRawParameterValue("stereo_width")), mode(parameters.getRawParameterValue("mode")),
+      stereoLink(parameters.getRawParameterValue("stereo_link")) {}
 
 bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
     const auto in = layout.getMainInputChannelSet();
@@ -68,7 +70,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     transientMode.prepare(sampleRate, safeMode(mode->load()));
     pitchEngine.prepare(int(sampleRate), getTotalNumInputChannels(),
                         finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f) / 100.0f,
-                        formant->load() >= 0.5f);
+                        formant->load() >= 0.5f, stereoLink->load() >= 0.5f);
     const int delay = pitchEngine.latencySamples();
     setLatencySamples(delay);
     // Conservative tail allowance beyond the fixed latency; host behaviour and
@@ -95,8 +97,9 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
     widthValue.setTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
     const float transpose = finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f)/100.0f;
     const bool preserve = formant->load() >= 0.5f;
+    const bool linked = stereoLink->load() >= 0.5f;
     if (resetRequested.exchange(false, std::memory_order_acq_rel)) {
-        pitchEngine.reset(transpose, preserve);
+        pitchEngine.reset(transpose, preserve, linked);
         transientMode.reset(safeMode(mode->load()));
         for (auto& ring : rawDelay) std::fill(ring.begin(), ring.end(), 0.0f);
         for (auto& ring : trimDelay) std::fill(ring.begin(), ring.end(), 0.0f);
@@ -126,7 +129,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         }
         const float* inputs[] = {trimBuffer[0].data(),trimBuffer[1].data()};
         float* outputs[] = {wetBuffer[0].data(),wetBuffer[1].data()};
-        pitchEngine.process(inputs, outputs, count, transpose, preserve);
+        pitchEngine.process(inputs, outputs, count, transpose, preserve, linked);
         for (int i=0; i<count; ++i) {
             const float blend = mixValue.getNextValue();
             const float colour = characterValue.getNextValue();
@@ -163,7 +166,7 @@ juce::AudioProcessorEditor* HalcyonProcessor::createEditor() {
 }
 void HalcyonProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = parameters.copyState();
-    state.setProperty("schemaVersion", 3, nullptr);
+    state.setProperty("schemaVersion", 4, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
 }
 void HalcyonProcessor::setStateInformation(const void* data, int size) {
@@ -190,9 +193,9 @@ bool HalcyonProcessor::applyPresetData(const void* data, int size) {
     auto xml = getXmlFromBinary(data, size);
     if (!xml || !xml->hasTagName("HALCYON_STATE")) return false;
     const int version = xml->getIntAttribute("schemaVersion", 0);
-    if (version != 1 && version != 2 && version != 3) return false;
+    if (version != 1 && version != 2 && version != 3 && version != 4) return false;
     auto tree = juce::ValueTree::fromXml(*xml);
-    const int expected = getParameters().size() - (version == 1 ? 2 : version == 2 ? 1 : 0);
+    const int expected = getParameters().size() - (version == 1 ? 3 : version == 2 ? 2 : version == 3 ? 1 : 0);
     if (!tree.isValid() || tree.getNumChildren() != expected) return false;
     juce::StringArray seen;
     for (const auto child : tree) {
@@ -200,7 +203,7 @@ bool HalcyonProcessor::applyPresetData(const void* data, int size) {
             return false;
         const auto id = child.getProperty("id").toString();
         auto* parameter = parameters.getParameter(id);
-        if (parameter == nullptr || seen.contains(id) || (version == 1 && id == "stereo_width") || (version < 3 && id == "mode")) return false;
+        if (parameter == nullptr || seen.contains(id) || (version == 1 && id == "stereo_width") || (version < 3 && id == "mode") || (version < 4 && id == "stereo_link")) return false;
         seen.add(id);
         const auto valueText = child.getProperty("value").toString().toStdString();
         double value = 0.0;
@@ -222,7 +225,13 @@ bool HalcyonProcessor::applyPresetData(const void* data, int size) {
         modeValue.setProperty("id", "mode", nullptr);
         modeValue.setProperty("value", 0, nullptr);
         tree.appendChild(modeValue, nullptr);
-        tree.setProperty("schemaVersion", 3, nullptr);
+    }
+    if (version < 4) {
+        juce::ValueTree linkValue("PARAM");
+        linkValue.setProperty("id", "stereo_link", nullptr);
+        linkValue.setProperty("value", 1, nullptr);
+        tree.appendChild(linkValue, nullptr);
+        tree.setProperty("schemaVersion", 4, nullptr);
     }
     parameters.replaceState(tree); // APVTS sends parameter changes to the host.
     return true;

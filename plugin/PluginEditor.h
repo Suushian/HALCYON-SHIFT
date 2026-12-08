@@ -22,7 +22,7 @@ private:
     HalcyonLook look;
     juce::Slider pitch, fine, mix, character, input, output, stereo;
     juce::ComboBox mode;
-    juce::ToggleButton formant{"PRESERVE FORMANTS"}, bypass{"BYPASS"};
+    juce::ToggleButton formant{"PRESERVE FORMANTS"}, bypass{"BYPASS"}, stereoLink{"STEREO LINK"};
     juce::TextButton loadPreset{"LOAD"}, savePreset{"SAVE"};
     juce::Label presetStatus;
     std::unique_ptr<juce::FileChooser> presetChooser;
@@ -31,7 +31,7 @@ private:
     using ButtonAttach = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAttach = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     std::unique_ptr<SliderAttach> pitchAttach, fineAttach, mixAttach, characterAttach, inputAttach, outputAttach, stereoAttach;
-    std::unique_ptr<ButtonAttach> formantAttach, bypassAttach;
+    std::unique_ptr<ButtonAttach> formantAttach, bypassAttach, stereoLinkAttach;
     std::unique_ptr<ComboAttach> modeAttach;
     juce::TooltipWindow tooltips{this, 600};
     float inMeter = 0.0f, outMeter = 0.0f;

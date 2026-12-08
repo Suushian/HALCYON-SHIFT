@@ -1,7 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "dsp/RealtimePitch.h"
+#include "dsp/StereoLinkPitch.h"
 #include "dsp/TransientMode.h"
 #include <array>
 #include <vector>
@@ -55,8 +55,9 @@ private:
     std::atomic<float>* formant;
     std::atomic<float>* stereoWidth;
     std::atomic<float>* mode;
+    std::atomic<float>* stereoLink;
     juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue, widthValue;
-    halcyon::RealtimePitch pitchEngine;
+    halcyon::StereoLinkPitch pitchEngine;
     halcyon::TransientMode transientMode;
     static constexpr int chunkSize = 512;
     std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};
