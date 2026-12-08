@@ -29,6 +29,9 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     juce::AudioProcessorParameter* getBypassParameter() const override;
+    juce::AudioProcessorValueTreeState& getParametersState() noexcept { return parameters; }
+    float takeInputPeak() noexcept { return inputPeak.exchange(0.0f, std::memory_order_relaxed); }
+    float takeOutputPeak() noexcept { return outputPeak.exchange(0.0f, std::memory_order_relaxed); }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
@@ -48,5 +51,6 @@ private:
     std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};
     std::array<std::vector<float>, 2> rawDelay, trimDelay;
     int delayWrite = 0, delayLength = 0;
+    std::atomic<float> inputPeak{0.0f}, outputPeak{0.0f};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonProcessor)
 };

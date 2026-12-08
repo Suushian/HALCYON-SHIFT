@@ -18,6 +18,7 @@ static void set(HalcyonProcessor& p, const char* id, float value) {
     auto& r=param(p,id); r.setValueNotifyingHost(r.convertTo0to1(value));
 }
 int main() {
+    juce::ScopedJuceInitialiser_GUI gui;
     HalcyonProcessor p;
     p.setPlayConfigDetails(2,2,48000,128);
     set(p,"mix",0); set(p,"character",0);
@@ -72,4 +73,6 @@ int main() {
     assert(crossings>100);
     const double hz=double(crossings-1)*48000/double(last-first);
     assert(std::abs(1200*std::log2(hz/(220*std::pow(2.0,3.0/12))))<5.0);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+    assert(editor && editor->getWidth()==760 && editor->getHeight()==520);
 }

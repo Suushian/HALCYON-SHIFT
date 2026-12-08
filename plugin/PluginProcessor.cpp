@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include <cmath>
 
 namespace {
@@ -78,6 +79,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
     const float transpose = finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f)/100.0f;
     const bool preserve = formant->load() >= 0.5f;
     const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels(), 2);
+    float inPeak = 0.0f, outPeak = 0.0f;
     for (int channel = channels; channel < buffer.getNumChannels(); ++channel) buffer.clear(channel, 0, buffer.getNumSamples());
     for (int start = 0; start < buffer.getNumSamples(); start += chunkSize) {
         const int count = juce::jmin(chunkSize, buffer.getNumSamples()-start);
@@ -86,6 +88,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
             for (int ch=0; ch<channels; ++ch) {
                 const float raw = finiteOr(buffer.getSample(ch,start+i), 0.0f);
                 rawBuffer[ch][i] = raw; trimBuffer[ch][i] = raw * gain;
+                inPeak = std::max(inPeak, std::abs(raw));
             }
         }
         const float* inputs[] = {trimBuffer[0].data(),trimBuffer[1].data()};
@@ -106,14 +109,18 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
                 const float drive = 1.0f + 3.0f * colour;
                 const float coloured = colour == 0.0f ? wet : wet * (1.0f-colour) + colour * std::tanh(drive*wet)/drive;
                 const float processed = (dry*(1.0f-blend)+coloured*blend)*outGain;
-                buffer.setSample(ch,start+i,finiteOr(processed*(1.0f-dryBypass)+raw*dryBypass,0.0f));
+                const float sample = finiteOr(processed*(1.0f-dryBypass)+raw*dryBypass,0.0f);
+                outPeak = std::max(outPeak, std::abs(sample));
+                buffer.setSample(ch,start+i,sample);
             }
             delayWrite = read;
         }
     }
+    inputPeak.store(inPeak,std::memory_order_relaxed);
+    outputPeak.store(outPeak,std::memory_order_relaxed);
 }
 juce::AudioProcessorEditor* HalcyonProcessor::createEditor() {
-    return new juce::GenericAudioProcessorEditor(*this);
+    return new HalcyonEditor(*this);
 }
 void HalcyonProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = parameters.copyState();

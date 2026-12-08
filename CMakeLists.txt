@@ -88,7 +88,7 @@ if(HALCYON_BUILD_PLUGIN)
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE)
-  target_sources(HalcyonShift PRIVATE plugin/PluginProcessor.cpp plugin/PluginProcessor.h)
+  target_sources(HalcyonShift PRIVATE plugin/PluginProcessor.cpp plugin/PluginProcessor.h plugin/PluginEditor.cpp plugin/PluginEditor.h)
   target_compile_features(HalcyonShift PRIVATE cxx_std_17)
   target_compile_definitions(HalcyonShift PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
   target_link_libraries(HalcyonShift PRIVATE halcyon_realtime_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
