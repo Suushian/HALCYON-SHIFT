@@ -47,7 +47,7 @@ int main(int argc,char** argv) {
     if(argc>1 && !smoke) { std::cerr<<"usage: variant_benchmark [--smoke]\n";return 2; }
     std::cout<<"rate,configuration,block,deadline_ms,realtime_factor,p99_ms,max_ms,over_deadline_count\n";
     try {
-        const std::vector<int> rates=smoke ? std::vector<int>{48000} : std::vector<int>{44100,48000,88200,96000};
+        const std::vector<int> rates=smoke ? std::vector<int>{48000} : std::vector<int>{96000,88200,48000,44100};
         for(int rate:rates) {
             halcyon::RealtimePitch single;single.prepare(rate,2,3,false);
             print(rate,"single",run(rate,smoke?1:4,[&](auto i,auto o,int n){single.process(i,o,n,3,false);}));

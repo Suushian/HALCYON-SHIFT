@@ -15,6 +15,7 @@ public:
     void log(const char*, double) override { record(); }
     void log(const char*, double, double) override { record(); }
     unsigned count() const noexcept { return count_.load(std::memory_order_relaxed); }
+    void latencyBudgetExceeded() noexcept { record(); }
 private:
     void record() noexcept { count_.fetch_add(1, std::memory_order_relaxed); }
     static_assert(std::atomic<unsigned>::is_always_lock_free, "diagnostic counter must not lock");
@@ -70,6 +71,7 @@ void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant, b
     engine_->setFormantOption(formant ? S::OptionFormantPreserved : S::OptionFormantShifted);
     for (auto& block : blockOut_) std::fill(block.begin(), block.end(), 0.0f);
     const int engineDelay = int(engine_->getStartDelay());
+    if (engineDelay > maxEngineDelay_) logger_->latencyBudgetExceeded();
     currentTap_ = previousTap_ = std::max(0, maxEngineDelay_ - engineDelay);
 }
 void RealtimePitch::reset(float pitch, bool formant) noexcept {
@@ -85,7 +87,9 @@ void RealtimePitch::reset(float pitch, bool formant) noexcept {
     for (auto& ring : delay_) std::fill(ring.begin(), ring.end(), 0.0f);
     position_ = initialPhase_;
     write_ = fadeRemaining_ = 0;
-    currentTap_ = previousTap_ = std::clamp(maxEngineDelay_ - int(engine_->getStartDelay()), 0, maxEngineDelay_);
+    const int engineDelay = int(engine_->getStartDelay());
+    if (engineDelay > maxEngineDelay_) logger_->latencyBudgetExceeded();
+    currentTap_ = previousTap_ = std::clamp(maxEngineDelay_ - engineDelay, 0, maxEngineDelay_);
 }
 void RealtimePitch::process(const float* const* input, float* const* output, int samples,
                             float pitch, bool formant) noexcept {
@@ -115,7 +119,9 @@ void RealtimePitch::process(const float* const* input, float* const* output, int
             if (next != lastPitch_) {
                 engine_->setPitchScale(std::pow(2.0, next/12.0));
                 lastPitch_ = next;
-                const int tap = std::clamp(maxEngineDelay_ - int(engine_->getStartDelay()), 0, maxEngineDelay_);
+                const int engineDelay = int(engine_->getStartDelay());
+                if (engineDelay > maxEngineDelay_) logger_->latencyBudgetExceeded();
+                const int tap = std::clamp(maxEngineDelay_ - engineDelay, 0, maxEngineDelay_);
                 if (tap != currentTap_) { previousTap_ = currentTap_; currentTap_ = tap; fadeRemaining_ = blockSize_; }
             }
             if (formant != lastFormant_) {

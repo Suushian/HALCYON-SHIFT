@@ -178,6 +178,23 @@ int main() {
         if(engine.diagnosticCount()) { std::fprintf(stderr,"engine diagnostics rate=%d count=%u\n",sr,engine.diagnosticCount()); std::abort(); }
         assert(allocations==0);
     }
+    // Finer than the 25-cent prepare-time latency probe: sweep one-cent
+    // increments after streaming starts and check that the engine never
+    // reports a delay beyond the adapter's fixed budget. This is coverage,
+    // not a proof for all input/automation histories.
+    for (int sr : {44100,48000,88200,96000}) {
+        RealtimePitch sweep; sweep.prepare(sr,1,-13,false);
+        float input[512]{}, output[512]{};
+        const float* inputs[]={input}; float* outputs[]={output};
+        for (int cent=-1300; cent<=1300; ++cent) {
+            const float pitch=float(cent)/100.f;
+            sweep.process(inputs,outputs,512,pitch,false);
+        }
+        if (sweep.diagnosticCount()) {
+            std::fprintf(stderr,"latency sweep diagnostics rate=%d count=%u\n",sr,sweep.diagnosticCount());
+            std::abort();
+        }
+    }
     // Impulse residuals for representative pitch extremes must fit the
     // provisional tail allowance (0.5 seconds beyond the fixed latency).
     for (int sr : {48000,96000}) for (float shift : {-13.f,0.f,13.f}) for (bool formant : {false,true}) {
