@@ -31,11 +31,14 @@ static void set(HalcyonProcessor& p, const char* id, float value) {
     param->setValueNotifyingHost(param->convertTo0to1(value));
 }
 int main() {
+    std::cout << std::unitbuf;
+    std::cerr << std::unitbuf;
     juce::ScopedJuceInitialiser_GUI gui;
     constexpr int sizes[] = {1, 17, 64, 127, 256, 512, 777, 2048};
     juce::MidiBuffer midi;
     std::cout << "rate,channels,frames,seconds,elapsed_over_audio,max_block_ms\n";
     for (int rate : {44100,48000,88200,96000}) for(int channels : {1,2}) {
+        std::cerr << "stress starting rate=" << rate << " channels=" << channels << "\n";
         HalcyonProcessor p;
         p.setPlayConfigDetails(channels,channels,double(rate),128);
         p.prepareToPlay(rate,128);
@@ -78,13 +81,18 @@ int main() {
         juce::AudioBuffer<float> flush(channels,128);
         for (int ch=0;ch<channels;++ch) for(int i=0;i<128;++i) flush.setSample(ch,i,0.3f);
         p.processBlock(flush,midi);
+        std::cerr << "reset starting rate=" << rate << " channels=" << channels << "\n";
         p.reset(); p.reset();
         for(int block=0;block<80;++block) {
             flush.clear(); trackNew=true; p.processBlock(flush,midi); trackNew=false;
             for(int ch=0;ch<channels;++ch) for(int i=0;i<128;++i)
-                assert(std::abs(flush.getSample(ch,i))<1e-9f);
+                if (!(std::abs(flush.getSample(ch,i))<1e-9f)) {
+                    std::cerr << "reset silence failure: block=" << block << " channel=" << ch << " frame=" << i << " value=" << flush.getSample(ch,i) << "\n";
+                    std::abort();
+                }
         }
-        assert(news.load()==0);
+        if (news.load()!=0) { std::cerr << "reset allocations=" << news.load() << "\n"; std::abort(); }
+        std::cerr << "reset complete\n";
         // Re-prepare must discard old delay contents; dry silence must stay silent.
         set(p,"bypass",1); p.releaseResources(); p.prepareToPlay(rate,128);
         for(int step=0;step<100;++step) {
