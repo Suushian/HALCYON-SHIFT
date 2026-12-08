@@ -62,3 +62,16 @@ halcyon_replace_once("${rb_resampler}"
   "    } else {\n        target_state.buffer = floatbuf(buffer_length, 0.0);\n    }\n}"
   "    } else {\n        target_state.buffer.assign(buffer_length, 0.0f); // HALCYON_REUSE_RESAMPLER_BUFFER\n    }\n}"
   "HALCYON_REUSE_RESAMPLER_BUFFER")
+
+# Experimental output-buffer headroom: rapid pitch changes after resets can
+# leave the resampler two samples short. Keep a small synthesis reserve and
+# include its resampled length in the engine's reported start delay. This
+# changes upstream DSP behaviour and requires further listening/host testing.
+halcyon_replace_once("${rb_source}"
+  "    int total = outDelay;\n    int bs = getBlockSize();"
+  "    int total = outDelay + int(ceil(16 * getOutRatio())); // HALCYON_BUFFER_HEADROOM_DELAY\n    int bs = getBlockSize();"
+  "HALCYON_BUFFER_HEADROOM_DELAY")
+halcyon_replace_once("${rb_source}"
+  "    int requiredInOutbuf = int(ceil(incount / outRatio));"
+  "    int requiredInOutbuf = int(ceil(incount / outRatio)) + 16; // HALCYON_OUTPUT_RESERVE"
+  "HALCYON_OUTPUT_RESERVE")

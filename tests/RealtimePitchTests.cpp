@@ -155,6 +155,29 @@ int main() {
                 assert(std::isfinite(results[ch][i]) && std::abs(results[ch][i]-freshResults[ch][i]) < 1e-5f);
         }
     }
+    // Regression for a two-sample Rubber Band output underflow after repeated
+    // transport resets interleaved with extreme pitch automation. The engine
+    // diagnostic counter catches the fault even if output remains finite.
+    for (int sr : {44100,48000,88200,96000}) {
+        constexpr int block=2048;
+        RealtimePitch engine; engine.prepare(sr,2,3,true);
+        std::vector<float> l(block),r(block),x(block),y(block);
+        const float* inputs[]={l.data(),r.data()}; float* outputs[]={x.data(),y.data()};
+        for(int step=0;step<100;++step) {
+            for(int i=0;i<block;++i) {
+                l[i]=float(.19*std::sin(2*3.141592653589793*220*(step*block+i)/sr));
+                r[i]=float(.14*std::sin(2*3.141592653589793*337*(step*block+i)/sr));
+            }
+            const float shift=step%2 ? -13.f : 13.f;
+            trackAllocations=true;
+            engine.process(inputs,outputs,block,shift,step%2 != 0);
+            if(step%11==0) engine.reset(shift,step%2 != 0);
+            trackAllocations=false;
+            for(int i=0;i<block;++i) assert(std::isfinite(x[i]) && std::isfinite(y[i]));
+        }
+        if(engine.diagnosticCount()) { std::fprintf(stderr,"engine diagnostics rate=%d count=%u\n",sr,engine.diagnosticCount()); std::abort(); }
+        assert(allocations==0);
+    }
     // Impulse residuals for representative pitch extremes must fit the
     // provisional tail allowance (0.5 seconds beyond the fixed latency).
     for (int sr : {48000,96000}) for (float shift : {-13.f,0.f,13.f}) for (bool formant : {false,true}) {

@@ -131,12 +131,19 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     g.drawText("STEREO",459,404,78,18,juce::Justification::centred);
     drawMeter(g,100,135,inMeter); drawMeter(g,139,135,outMeter);
     g.setColour(cream.withAlpha(0.5f)); g.setFont(juce::Font(10.0f));
-    g.drawText("EXPERIMENTAL ENGINE",284,332,192,18,juce::Justification::centred);
+    if (engineWarnings > 0) {
+        g.setColour(amber);
+        g.drawText("ENGINE WARNINGS: " + juce::String(engineWarnings),284,332,192,18,juce::Justification::centred);
+    } else {
+        g.drawText("EXPERIMENTAL ENGINE",284,332,192,18,juce::Justification::centred);
+    }
     g.drawText("Pitch and formant quality are under evaluation",240,351,280,18,juce::Justification::centred);
 }
 void HalcyonEditor::timerCallback() {
     inMeter=std::max(processor.takeInputPeak(),inMeter*0.85f);
     outMeter=std::max(processor.takeOutputPeak(),outMeter*0.85f);
+    const auto warnings = processor.getEngineDiagnosticCount();
+    if (warnings != engineWarnings) { engineWarnings = warnings; repaint(280,330,200,24); }
     repaint(80,130,90,135);
 }
 

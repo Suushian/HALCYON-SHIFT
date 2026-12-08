@@ -32,5 +32,6 @@ private:
     std::unique_ptr<ButtonAttach> formantAttach, bypassAttach;
     juce::TooltipWindow tooltips{this, 600};
     float inMeter = 0.0f, outMeter = 0.0f;
+    unsigned engineWarnings = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonEditor)
 };

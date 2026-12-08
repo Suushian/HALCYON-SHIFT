@@ -36,6 +36,7 @@ public:
     bool loadPresetFile(const juce::File& file);
     bool applyPresetData(const void* data, int size);
     juce::AudioProcessorValueTreeState& getParametersState() noexcept { return parameters; }
+    unsigned getEngineDiagnosticCount() const noexcept { return pitchEngine.diagnosticCount(); }
     float takeInputPeak() noexcept { return inputPeak.exchange(0.0f, std::memory_order_relaxed); }
     float takeOutputPeak() noexcept { return outputPeak.exchange(0.0f, std::memory_order_relaxed); }
 
