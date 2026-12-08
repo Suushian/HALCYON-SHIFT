@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -A x64 -DHALCYON_BUILD_PLUGIN=ON
+        run: cmake -S . -B build -A x64 -DHALCYON_BUILD_PLUGIN=ON -DHALCYON_BUILD_DSP_PROTOTYPES=ON
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Test
@@ -19,4 +19,12 @@ jobs:
         with:
           name: halcyon-development-vst3
           path: build/HalcyonShift_artefacts/Release/VST3/*.vst3
+          if-no-files-found: error
+      - name: Upload offline DSP tools
+        uses: actions/upload-artifact@v4
+        with:
+          name: halcyon-offline-dsp-tools
+          path: |
+            build/Release/pitch_probe.exe
+            build/Release/pitch_render.exe
           if-no-files-found: error

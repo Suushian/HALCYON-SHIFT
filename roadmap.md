@@ -8,11 +8,11 @@
 
 ## فاز 1 — زیرساخت و Plugin shell
 
-انتخاب framework و ساخت VST3 با vendor/product ID، mono/stereo، state نسخه‌دار، automation، bypass و تست ساخت. ابتدا قرارداد و اجزای مستقل real-time توسعه یابند. UI موقت نباید کنترل بی‌عملکرد را قابلیت تمام‌شده نشان دهد. گیت: build روی Windows، scan/load/unload و state/automation در FL Studio. **در جریان:** جزء اولیهٔ output stage و کد پوستهٔ عبور سیگنال موجودند. build و آزمون خودکار پوسته در Windows CI برای کامیت `6b1a3ad` موفق بوده است؛ scan و آزمون FL Studio هنوز انجام نشده و Pitch پیاده‌سازی نشده است.
+انتخاب framework و ساخت VST3 با vendor/product ID، mono/stereo، state نسخه‌دار، automation، bypass و تست ساخت. ابتدا قرارداد و اجزای مستقل real-time توسعه یابند. UI موقت نباید کنترل بی‌عملکرد را قابلیت تمام‌شده نشان دهد. گیت: build روی Windows، scan/load/unload و state/automation در FL Studio. **در جریان:** جزء اولیهٔ output stage و کد پوستهٔ عبور سیگنال موجودند. build و آزمون خودکار پوسته در Windows CI برای کامیت `6b1a3ad` موفق بوده است؛ کاربر گزارش داده پوسته در FL Studio تست شده و کار کرده است؛ جزئیات موارد بررسی‌شده (automation، state، bypass و layouts) هنوز ثبت نشده‌اند. Pitch پیاده‌سازی نشده است.
 
 ## فاز 2 — نمونه‌سازی و انتخاب موتور pitch
 
-مقایسهٔ حداقل دو رویکرد یا موتور مجاز برای تغییر pitch با طول ثابت، از جمله امکان Formant و انسجام stereo. آزمون ±1/±3/±7/±12 و ±13 st و fine بر وکال، ساز، transient و پلی‌فونی؛ سنجش CPU، latency، artifacts و رفتار اتوماسیون. گیت: انتخاب مستند، مجوز سازگار و آستانه‌های تأییدشده؛ در صورت ناکافی بودن کیفیت، تکرار prototype، نه حذف خاموش Formant.
+مقایسهٔ حداقل دو رویکرد یا موتور مجاز برای تغییر pitch با طول ثابت، از جمله امکان Formant و انسجام stereo. آزمون ±1/±3/±7/±12 و ±13 st و fine بر وکال، ساز، transient و پلی‌فونی؛ سنجش CPU، latency، artifacts و رفتار اتوماسیون. ابزار مقایسهٔ آفلاین دو موتور و [گزارش اکتشافی اولیه](reports/pitch-prototype-2026-12-08.md) آماده است؛ آزمون شنیداری و host باقی مانده‌اند. گیت: انتخاب مستند، مجوز سازگار و آستانه‌های تأییدشده؛ در صورت ناکافی بودن کیفیت، تکرار prototype، نه حذف خاموش Formant.
 
 ## فاز 3 — موتور محصول و کنترل‌ها
 

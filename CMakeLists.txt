@@ -1,4 +1,7 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.22)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 project(HalcyonShift VERSION 0.1.0 LANGUAGES CXX)
 
 add_library(halcyon_output_stage STATIC src/OutputStage.cpp)
@@ -41,5 +44,45 @@ if(HALCYON_BUILD_PLUGIN)
     target_compile_features(plugin_tests PRIVATE cxx_std_17)
     target_link_libraries(plugin_tests PRIVATE HalcyonShift juce::juce_audio_utils)
     add_test(NAME plugin_shell COMMAND plugin_tests)
+  endif()
+endif()
+
+# Experimental DSP comparison only; neither library is linked into the plugin.
+option(HALCYON_BUILD_DSP_PROTOTYPES "Build offline pitch-engine comparison" OFF)
+if(HALCYON_BUILD_DSP_PROTOTYPES)
+  include(FetchContent)
+  FetchContent_Declare(signalsmith_stretch
+    URL https://codeload.github.com/Signalsmith-Audio/signalsmith-stretch/tar.gz/a670068d9aeb64913331d5cc29337b19a457a7df
+    URL_HASH SHA256=948b8382bb13f316d13536cdfe06111789a538e8fee7f7a531ee2aec94de1747
+    SOURCE_SUBDIR _halcyon_headers_only)
+  FetchContent_Declare(signalsmith_linear
+    URL https://codeload.github.com/Signalsmith-Audio/linear/tar.gz/7bb1c8f36794d6980080ce817c91f8da8fe56a66
+    URL_HASH SHA256=07dfbe843844f6f15b732e6f7e53c9fcfc9f224b2581e4fc572b7ef922037034
+    SOURCE_SUBDIR _halcyon_headers_only)
+  FetchContent_Declare(rubberband
+    URL https://codeload.github.com/breakfastquay/rubberband/tar.gz/1d95888bec3ae0a17c0c4af791810d5a63f6bc35
+    URL_HASH SHA256=0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f
+    SOURCE_SUBDIR _halcyon_headers_only)
+  FetchContent_MakeAvailable(signalsmith_stretch signalsmith_linear rubberband)
+  add_library(rubberband_prototype STATIC ${rubberband_SOURCE_DIR}/single/RubberBandSingle.cpp)
+  target_include_directories(rubberband_prototype PUBLIC ${rubberband_SOURCE_DIR})
+  target_compile_features(rubberband_prototype PUBLIC cxx_std_17)
+  foreach(tool IN ITEMS pitch_probe pitch_render)
+    if(tool STREQUAL "pitch_probe")
+      set(source prototypes/PitchProbe.cpp)
+    else()
+      set(source prototypes/PitchRender.cpp)
+    endif()
+    add_executable(${tool} ${source})
+    target_include_directories(${tool} PRIVATE ${signalsmith_stretch_SOURCE_DIR}/include ${signalsmith_linear_SOURCE_DIR}/include)
+    target_link_libraries(${tool} PRIVATE rubberband_prototype)
+    target_compile_features(${tool} PRIVATE cxx_std_17)
+  endforeach()
+  if(BUILD_TESTING)
+    add_test(NAME pitch_probe_smoke COMMAND pitch_probe --smoke)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME pitch_render_smoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pitch_render.py $<TARGET_FILE:pitch_render>)
+    endif()
   endif()
 endif()

@@ -2,7 +2,7 @@
 
 پلاگین تغییر زیر و بمی با کاراکتر وینتیجِ ظریف. هدف نخست، VST3 روی Windows x64 و آزمون واقعی در FL Studio 2026 است. نام محصول کاری است و باید پیش از انتشار از نظر حقوقی بررسی شود.
 
-**وضعیت:** توسعهٔ نسخهٔ کامل، مرحلهٔ نخست. یک جزء مستقل مسیر خروجی و یک پوستهٔ آزمایشی VST3 در حال توسعه‌اند؛ موتور pitch و آزمون واقعی میزبان هنوز وجود ندارند.
+**وضعیت:** توسعهٔ نسخهٔ کامل، مرحلهٔ نخست. یک جزء مستقل مسیر خروجی و یک پوستهٔ آزمایشی VST3 در حال توسعه‌اند؛ موتور pitch هنوز به پلاگین متصل نشده؛ کاربر گزارش داده پوسته در FL Studio کار کرده است.
 
 ## مستندات
 
@@ -32,7 +32,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc src/OutputStage.cpp tests/O
 /tmp/halcyon-tests
 ```
 
-یا با CMake نسخهٔ 3.16 یا جدیدتر، روی Windows از Developer Command Prompt:
+یا با CMake نسخهٔ 3.22 یا جدیدتر، روی Windows از Developer Command Prompt:
 
 ```sh
 cmake -S . -B build
@@ -50,6 +50,8 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ایِ عبور سیگنال** فقط Input، Output و Bypass دارد؛ Pitch، Character، Mix، Formant، preset و رابط نهایی ندارد و برای تولید موسیقی آماده نیست. ساخت Release و آزمون‌های خودکار روی Windows در [اجرای CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48092745645) برای کامیت `6b1a3ad` موفق بوده و خروجی آزمایشی همان‌جا در artifacts موجود است؛ scan و آزمون واقعی در FL Studio هنوز انجام نشده‌اند. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است.
+خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ایِ عبور سیگنال** فقط Input، Output و Bypass دارد؛ Pitch، Character، Mix، Formant، preset و رابط نهایی ندارد و برای تولید موسیقی آماده نیست. ساخت Release و آزمون‌های خودکار روی Windows در [اجرای CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48092745645) برای کامیت `6b1a3ad` موفق بوده و خروجی آزمایشی همان‌جا در artifacts موجود است؛ کاربر گزارش داده پوسته در FL Studio تست شده و کار کرده است؛ موارد دقیق آزمون هنوز ثبت نشده‌اند. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است.
 
 پوسته به JUCE 8.0.12 (commit ثابت با SHA-256) وابسته است؛ JUCE طبق مجوز خودش AGPLv3 یا مجوز تجاری دارد. صاحب پروژه استفادهٔ شخصی را اولویت داده است، اما شرایط وابستگی‌ها همچنان برقرار است. نسخهٔ دقیق مجوز پروژه و سازگاری آن با وابستگی‌ها پیش از توزیع باید تعیین شود؛ تا افزودن مجوز، این ریپو دارای مجوز نهایی تلقی نمی‌شود. این آزمون‌ها اجرای VST3 در FL Studio را تأیید نمی‌کنند.
+
+ابزارهای رندر و سنجش آفلاین دو موتور در [prototypes/README.md](prototypes/README.md) و نتایج اولیه در [گزارش DSP](reports/pitch-prototype-2026-12-08.md) هستند؛ این موتورها هنوز بخشی از پلاگین نیستند.

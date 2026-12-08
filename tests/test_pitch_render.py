@@ -1,0 +1,30 @@
+"""Small stdlib-only integration test for the offline WAV renderer."""
+import math
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+
+exe = sys.argv[1]
+with tempfile.TemporaryDirectory() as folder:
+    for channels in (1, 2):
+        source = os.path.join(folder, f"input-{channels}.wav")
+        samples = [int(12000 * math.sin(2 * math.pi * 220 * i / 48000)) for i in range(48000)]
+        with wave.open(source, "wb") as w:
+            w.setnchannels(channels)
+            w.setsampwidth(2)
+            w.setframerate(48000)
+            w.writeframes(b"".join(struct.pack("<h", sample) * channels for sample in samples))
+        for engine in ("signalsmith", "rubberband"):
+            dest = os.path.join(folder, f"{engine}-{channels}.wav")
+            subprocess.run([exe, engine, source, dest, "3"], check=True)
+            with wave.open(dest, "rb") as w:
+                assert (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) == (channels, 2, 48000, 48000)
+                audio = struct.unpack("<" + "h" * (channels * 48000), w.readframes(48000))
+                assert max(abs(x) for x in audio) > 100
+            # Existing output is never overwritten.
+            assert subprocess.run([exe, engine, source, dest, "3"], capture_output=True).returncode != 0
+    assert subprocess.run([exe, "invalid", source, os.path.join(folder,"bad.wav"), "3"], capture_output=True).returncode != 0
+    assert subprocess.run([exe, "signalsmith", source, os.path.join(folder,"bad.wav"), "nan"], capture_output=True).returncode != 0
