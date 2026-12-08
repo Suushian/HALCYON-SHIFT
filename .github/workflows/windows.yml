@@ -1,0 +1,22 @@
+name: Windows development build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DHALCYON_BUILD_PLUGIN=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Upload development plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: halcyon-development-vst3
+          path: build/HalcyonShift_artefacts/Release/VST3/*.vst3
+          if-no-files-found: error
