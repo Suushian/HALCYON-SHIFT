@@ -62,4 +62,5 @@ jobs:
           path: |
             build/Release/pitch_probe.exe
             build/Release/pitch_render.exe
+            build/Release/variant_benchmark.exe
           if-no-files-found: error
