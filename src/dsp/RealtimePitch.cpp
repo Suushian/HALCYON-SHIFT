@@ -86,9 +86,8 @@ void RealtimePitch::process(const float* const* input, float* const* output, int
         if (++write_ == ringSize_) write_ = 0;
         if (++position_ == blockSize_) {
             position_ = 0;
-            // Process once before updating pitch: the library measures its
-            // resampler delay (with allocations) if setPitchScale is called
-            // before the first shift after reset.
+            // Process once before updating pitch to preserve the engine's
+            // established initial-shift ordering after reset.
             engine_->shift(inPointers_, outPointers_);
             // At most 0.25 semitone per internal block; no sample-accurate claim.
             const float next = lastPitch_ + std::clamp(target - lastPitch_, -0.25f, 0.25f);

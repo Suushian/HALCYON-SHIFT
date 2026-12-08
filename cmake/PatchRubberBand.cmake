@@ -7,11 +7,24 @@ function(halcyon_replace_once file_path original replacement sentinel)
   file(READ "${file_path}" contents)
   string(FIND "${contents}" "${sentinel}" already)
   if(NOT already EQUAL -1)
+    # A marker alone does not prove the intended edit is present.
+    string(FIND "${contents}" "${replacement}" patched_position)
+    if(patched_position EQUAL -1)
+      message(FATAL_ERROR "Rubber Band patch marker has unexpected context: ${file_path}")
+    endif()
     return()
   endif()
   string(FIND "${contents}" "${original}" position)
   if(position EQUAL -1)
     message(FATAL_ERROR "Rubber Band patch context changed: ${file_path}")
+  endif()
+  # Refuse ambiguous matches instead of changing every matching occurrence.
+  string(LENGTH "${original}" original_length)
+  math(EXPR after_first "${position} + ${original_length}")
+  string(SUBSTRING "${contents}" ${after_first} -1 rest)
+  string(FIND "${rest}" "${original}" duplicate)
+  if(NOT duplicate EQUAL -1)
+    message(FATAL_ERROR "Rubber Band patch context is ambiguous: ${file_path}")
   endif()
   string(REPLACE "${original}" "${replacement}" updated "${contents}")
   file(WRITE "${file_path}" "${updated}")
@@ -35,3 +48,17 @@ halcyon_replace_once("${rb_source}"
   "    std::vector<float> inbuf(bs * m_parameters.channels, 0.f);\n    auto outbuf = inbuf;"
   "    auto &inbuf = m_delayInScratch; // HALCYON_REUSE_SCRATCH\n    auto &outbuf = m_delayOutScratch;\n    std::fill(inbuf.begin(), inbuf.end(), 0.f);\n    std::fill(outbuf.begin(), outbuf.end(), 0.f);"
   "HALCYON_REUSE_SCRATCH")
+
+# BQResampler::reset originally leaves the two ratio-transition histories
+# intact. The next resample copies the old fade state into the active state,
+# replaying pre-reset audio. Clear sizes while retaining capacity and use
+# assign below instead of a temporary allocation when reinitialising.
+set(rb_resampler "${halcyon_rubberband_source_dir}/src/common/BQResampler.cpp")
+halcyon_replace_once("${rb_resampler}"
+  "    m_initialised = false;\n    m_fade_count = 0;\n}"
+  "    m_initialised = false;\n    m_fade_count = 0;\n    m_state_a.buffer.clear(); // HALCYON_RESET_RESAMPLER_HISTORY\n    m_state_b.buffer.clear();\n}"
+  "HALCYON_RESET_RESAMPLER_HISTORY")
+halcyon_replace_once("${rb_resampler}"
+  "    } else {\n        target_state.buffer = floatbuf(buffer_length, 0.0);\n    }\n}"
+  "    } else {\n        target_state.buffer.assign(buffer_length, 0.0f); // HALCYON_REUSE_RESAMPLER_BUFFER\n    }\n}"
+  "HALCYON_REUSE_RESAMPLER_BUFFER")

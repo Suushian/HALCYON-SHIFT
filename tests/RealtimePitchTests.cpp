@@ -102,6 +102,59 @@ int main() {
         }
         assert(allocations == 0);
     }
+    // Regression for resampler history after alternating extreme pitch ratios.
+    // A reset must silence both active and crossfade states, not only the
+    // last ratio's active filter. Use the same variable callback sequence as
+    // the host stress test.
+    for (int sr : {44100,48000,88200,96000}) for (int channels : {1,2}) {
+        RealtimePitch engine; engine.prepare(sr,channels);
+        constexpr int sizes[] = {1,17,64,127,256,512,777,2048};
+        float input0[2048]{}, input1[2048]{}, result0[2048]{}, result1[2048]{};
+        const float* inputs[] = {input0,input1}; float* results[] = {result0,result1};
+        int processed = 0;
+        for (int step = 0; step < 240; ++step) {
+            int count = sizes[step%8];
+            for (int i=0;i<count;++i) {
+                input0[i] = float(0.3*std::sin(2.0*3.141592653589793*210*(processed+i)/sr));
+                input1[i] = float(0.3*std::sin(2.0*3.141592653589793*280*(processed+i)/sr));
+            }
+            float pitch = (step%24<12 ? -12.f : 12.f) + (step%16<8 ? -1.f : 1.f);
+            engine.process(inputs,results,count,pitch,step%2 != 0);
+            processed += count;
+        }
+        std::fill(input0,input0+128,0.3f); std::fill(input1,input1+128,0.3f);
+        engine.process(inputs,results,128,13.f,true);
+        allocations=0; trackAllocations=true;
+        engine.reset(13.f,true);
+        trackAllocations=false;
+        std::fill(input0,input0+2048,0); std::fill(input1,input1+2048,0);
+        for (int block=0;block<100;++block) {
+            trackAllocations=true;
+            engine.process(inputs,results,128,13.f,true);
+            trackAllocations=false;
+            for (int ch=0;ch<channels;++ch) for (int i=0;i<128;++i) {
+                if (!(std::abs(results[ch][i]) < 1e-9f)) {
+                    std::fprintf(stderr,"reset automation residual rate=%d channels=%d block=%d frame=%d value=%g\n",sr,channels,block,i,results[ch][i]);
+                    std::abort();
+                }
+            }
+        }
+        assert(allocations == 0);
+        // Compare a reset engine with a fresh engine on the same new input.
+        RealtimePitch fresh; fresh.prepare(sr,channels,13.f,true);
+        engine.reset(13.f,true);
+        float fresh0[128]{}, fresh1[128]{}; float* freshResults[] = {fresh0,fresh1};
+        for (int block=0;block<120;++block) {
+            for (int i=0;i<128;++i) {
+                input0[i] = float(0.25*std::sin(2.0*3.141592653589793*330*(block*128+i)/sr));
+                input1[i] = float(0.2*std::sin(2.0*3.141592653589793*440*(block*128+i)/sr));
+            }
+            engine.process(inputs,results,128,13.f,true);
+            fresh.process(inputs,freshResults,128,13.f,true);
+            for (int ch=0;ch<channels;++ch) for (int i=0;i<128;++i)
+                assert(std::isfinite(results[ch][i]) && std::abs(results[ch][i]-freshResults[ch][i]) < 1e-5f);
+        }
+    }
     // Impulse residuals for representative pitch extremes must fit the
     // provisional tail allowance (0.5 seconds beyond the fixed latency).
     for (int sr : {48000,96000}) for (float shift : {-13.f,0.f,13.f}) for (bool formant : {false,true}) {
