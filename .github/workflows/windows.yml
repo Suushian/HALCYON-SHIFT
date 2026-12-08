@@ -13,7 +13,15 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath test-log.txt
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content test-log.txt | Select-Object -Last 60 | ForEach-Object { Write-Host "::error::$($_)" }
+            exit $code
+          }
       - name: Upload development plugin
         uses: actions/upload-artifact@v4
         with:
