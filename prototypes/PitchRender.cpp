@@ -80,7 +80,7 @@ template<class Process> Audio render(const Audio& input, int block, int delay, P
 }
 }
 int main(int argc,char** argv) {
-    if(argc!=5) { std::cerr<<"usage: pitch_render <signalsmith|rubberband> <in-16bit.wav> <out.wav> <semitones>\n"; return 2; }
+    if(argc!=5) { std::cerr<<"usage: pitch_render <signalsmith|rubberband|rubberband-medium> <in-16bit.wav> <out.wav> <semitones>\n"; return 2; }
     try {
         if(std::string(argv[2])==argv[3]) throw std::runtime_error("input and output must be different files");
         if(std::ifstream(argv[3], std::ios::binary).good()) throw std::runtime_error("output already exists; choose a new path");
@@ -90,8 +90,10 @@ int main(int argc,char** argv) {
         if(engine=="signalsmith") {
             signalsmith::stretch::SignalsmithStretch<float> s(42); s.presetDefault(in.channels,float(in.rate),true); s.setTransposeSemitones(float(shift));
             writeWav(argv[3],render(in,256,s.inputLatency()+s.outputLatency(),[&](auto i,auto o,int n){s.process(i,n,o,n);}));
-        } else if(engine=="rubberband") {
-            using S=RubberBand::RubberBandLiveShifter; S s(in.rate,in.channels,S::OptionChannelsTogether); s.setPitchScale(std::pow(2.0,shift/12));
+        } else if(engine=="rubberband" || engine=="rubberband-medium") {
+            using S=RubberBand::RubberBandLiveShifter;
+            const int window = engine=="rubberband-medium" ? S::OptionWindowMedium : S::OptionWindowShort;
+            S s(in.rate,in.channels,S::OptionChannelsTogether | window); s.setPitchScale(std::pow(2.0,shift/12));
             writeWav(argv[3],render(in,int(s.getBlockSize()),int(s.getStartDelay()),[&](auto i,auto o,int){s.shift(i,o);}));
         } else throw std::runtime_error("unknown engine");
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

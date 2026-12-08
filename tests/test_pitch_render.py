@@ -17,14 +17,19 @@ with tempfile.TemporaryDirectory() as folder:
             w.setsampwidth(2)
             w.setframerate(48000)
             w.writeframes(b"".join(struct.pack("<h", sample) * channels for sample in samples))
-        for engine in ("signalsmith", "rubberband"):
+        rendered = {}
+        for engine in ("signalsmith", "rubberband", "rubberband-medium"):
             dest = os.path.join(folder, f"{engine}-{channels}.wav")
             subprocess.run([exe, engine, source, dest, "3"], check=True)
             with wave.open(dest, "rb") as w:
                 assert (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) == (channels, 2, 48000, 48000)
                 audio = struct.unpack("<" + "h" * (channels * 48000), w.readframes(48000))
                 assert max(abs(x) for x in audio) > 100
+                rendered[engine] = audio
             # Existing output is never overwritten.
             assert subprocess.run([exe, engine, source, dest, "3"], capture_output=True).returncode != 0
+        # The window configurations must be observably different, but this
+        # simple signal is not a perceptual quality test.
+        assert max(abs(a - b) for a, b in zip(rendered["rubberband"], rendered["rubberband-medium"])) > 100
     assert subprocess.run([exe, "invalid", source, os.path.join(folder,"bad.wav"), "3"], capture_output=True).returncode != 0
     assert subprocess.run([exe, "signalsmith", source, os.path.join(folder,"bad.wav"), "nan"], capture_output=True).returncode != 0
