@@ -16,4 +16,4 @@
 
 ## آزمون‌ها و موارد باز
 
-آزمون‌های Release و ASan/UBSan لینوکس، هرکدام ۶/۶ موفق؛ بررسی عدم تخصیص محدود با operator new و malloc/calloc/realloc لینک‌شده است، نه ممیزی همهٔ allocatorها یا lockها. آزمون جدید خروجی ثابت چهار حالت را با موتور متناظر، سکوت بعد از reset، finite بودن خروجی، mono، alignment در unity و automation مقایسه می‌کند. نتیجهٔ Windows CI برای همین تغییر باید جداگانه بررسی شود. Mode و Stereo Link همچنان جزو قابلیت‌های اجرا و تأییدنشدهٔ محصول هستند.
+آزمون‌های Release و ASan/UBSan لینوکس، هرکدام ۶/۶ موفق؛ بررسی عدم تخصیص محدود با operator new و malloc/calloc/realloc لینک‌شده است، نه ممیزی همهٔ allocatorها یا lockها. آزمون جدید خروجی ثابت چهار حالت را با موتور متناظر، سکوت بعد از reset، finite بودن خروجی، mono، alignment در unity و automation مقایسه می‌کند. [CI ویندوز برای commit `2051fb4`](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48136067919) در هر دو job پلاگین و DSP موفق بود. Mode و Stereo Link همچنان جزو قابلیت‌های اجرا و تأییدنشدهٔ محصول هستند.
