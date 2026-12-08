@@ -15,6 +15,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout HalcyonProcessor::createPara
     layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"output", 1}, "Output (dB)",
         juce::NormalisableRange<float>{-24.0f, 24.0f, 0.1f}, 0.0f));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bypass", 1}, "Bypass", false));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"pitch", 1}, "Pitch (st)",
+        juce::NormalisableRange<float>{-12.0f, 12.0f, 1.0f}, 0.0f));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fine", 1}, "Fine (cent)",
+        juce::NormalisableRange<float>{-100.0f, 100.0f, 1.0f}, 0.0f));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"mix", 1}, "Mix (%)",
+        juce::NormalisableRange<float>{0.0f, 100.0f, 0.1f}, 100.0f));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"character", 1}, "Character (%)",
+        juce::NormalisableRange<float>{0.0f, 100.0f, 0.1f}, 25.0f));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"formant", 1}, "Preserve Formants", false));
     return layout;
 }
 HalcyonProcessor::HalcyonProcessor()
@@ -22,7 +31,9 @@ HalcyonProcessor::HalcyonProcessor()
                                      .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "HALCYON_STATE", createParameters()),
       input(parameters.getRawParameterValue("input")), output(parameters.getRawParameterValue("output")),
-      bypass(parameters.getRawParameterValue("bypass")) {}
+      bypass(parameters.getRawParameterValue("bypass")), pitch(parameters.getRawParameterValue("pitch")),
+      fine(parameters.getRawParameterValue("fine")), mix(parameters.getRawParameterValue("mix")),
+      character(parameters.getRawParameterValue("character")), formant(parameters.getRawParameterValue("formant")) {}
 
 bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
     const auto in = layout.getMainInputChannelSet();
@@ -34,10 +45,21 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     inputGain.reset(sampleRate, 0.01);
     outputGain.reset(sampleRate, 0.01);
     bypassMix.reset(sampleRate, 0.01);
+    mixValue.reset(sampleRate, 0.01);
+    characterValue.reset(sampleRate, 0.01);
     inputGain.setCurrentAndTargetValue(dbGain(input->load()));
     outputGain.setCurrentAndTargetValue(dbGain(output->load()));
     bypassMix.setCurrentAndTargetValue(bypass->load() >= 0.5f ? 1.0f : 0.0f);
-    setLatencySamples(0);
+    mixValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(mix->load(), 100.0f) / 100.0f));
+    characterValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
+    pitchEngine.prepare(int(sampleRate), getTotalNumInputChannels(),
+                        finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f) / 100.0f,
+                        formant->load() >= 0.5f);
+    const int delay = pitchEngine.latencySamples();
+    setLatencySamples(delay);
+    delayLength = delay + 1; delayWrite = 0;
+    for (auto& ring : rawDelay) ring.assign(static_cast<size_t>(delayLength), 0.0f);
+    for (auto& ring : trimDelay) ring.assign(static_cast<size_t>(delayLength), 0.0f);
 }
 void HalcyonProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     render(buffer, false);
@@ -47,18 +69,46 @@ void HalcyonProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, ju
 }
 void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass) noexcept {
     juce::ScopedNoDenormals noDenormals;
+    if (delayLength == 0) { buffer.clear(); return; }
     inputGain.setTargetValue(dbGain(input->load()));
     outputGain.setTargetValue(dbGain(output->load()));
     bypassMix.setTargetValue(hostBypass || bypass->load() >= 0.5f ? 1.0f : 0.0f);
-    const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels());
+    mixValue.setTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(mix->load(), 100.0f) / 100.0f));
+    characterValue.setTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
+    const float transpose = finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f)/100.0f;
+    const bool preserve = formant->load() >= 0.5f;
+    const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels(), 2);
     for (int channel = channels; channel < buffer.getNumChannels(); ++channel) buffer.clear(channel, 0, buffer.getNumSamples());
-    for (int i = 0; i < buffer.getNumSamples(); ++i) {
-        const float gain = inputGain.getNextValue() * outputGain.getNextValue();
-        const float dry = bypassMix.getNextValue();
-        for (int ch = 0; ch < channels; ++ch) {
-            auto* data = buffer.getWritePointer(ch);
-            const float sample = finiteOr(data[i], 0.0f);
-            data[i] = finiteOr(sample * (gain * (1.0f - dry) + dry), 0.0f);
+    for (int start = 0; start < buffer.getNumSamples(); start += chunkSize) {
+        const int count = juce::jmin(chunkSize, buffer.getNumSamples()-start);
+        for (int i=0; i<count; ++i) {
+            const float gain = inputGain.getNextValue();
+            for (int ch=0; ch<channels; ++ch) {
+                const float raw = finiteOr(buffer.getSample(ch,start+i), 0.0f);
+                rawBuffer[ch][i] = raw; trimBuffer[ch][i] = raw * gain;
+            }
+        }
+        const float* inputs[] = {trimBuffer[0].data(),trimBuffer[1].data()};
+        float* outputs[] = {wetBuffer[0].data(),wetBuffer[1].data()};
+        pitchEngine.process(inputs, outputs, count, transpose, preserve);
+        for (int i=0; i<count; ++i) {
+            const float blend = mixValue.getNextValue();
+            const float colour = characterValue.getNextValue();
+            const float outGain = outputGain.getNextValue();
+            const float dryBypass = bypassMix.getNextValue();
+            const int read = (delayWrite + 1) % delayLength;
+            for (int ch=0; ch<channels; ++ch) {
+                rawDelay[ch][delayWrite]=rawBuffer[ch][i];
+                trimDelay[ch][delayWrite]=trimBuffer[ch][i];
+                const float raw = rawDelay[ch][read], dry = trimDelay[ch][read];
+                const float wet = finiteOr(wetBuffer[ch][i],0.0f);
+                // Preliminary soft saturation, unity small-signal slope, no noise.
+                const float drive = 1.0f + 3.0f * colour;
+                const float coloured = colour == 0.0f ? wet : wet * (1.0f-colour) + colour * std::tanh(drive*wet)/drive;
+                const float processed = (dry*(1.0f-blend)+coloured*blend)*outGain;
+                buffer.setSample(ch,start+i,finiteOr(processed*(1.0f-dryBypass)+raw*dryBypass,0.0f));
+            }
+            delayWrite = read;
         }
     }
 }

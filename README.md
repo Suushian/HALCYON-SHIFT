@@ -2,7 +2,7 @@
 
 پلاگین تغییر زیر و بمی با کاراکتر وینتیجِ ظریف. هدف نخست، VST3 روی Windows x64 و آزمون واقعی در FL Studio 2026 است. نام محصول کاری است و باید پیش از انتشار از نظر حقوقی بررسی شود.
 
-**وضعیت:** توسعهٔ نسخهٔ کامل، مرحلهٔ نخست. یک جزء مستقل مسیر خروجی و یک پوستهٔ آزمایشی VST3 در حال توسعه‌اند؛ موتور pitch هنوز به پلاگین متصل نشده؛ کاربر گزارش داده پوسته در FL Studio کار کرده است.
+**وضعیت:** توسعهٔ نسخهٔ کامل، مرحلهٔ نخست. VST3 آزمایشی با یک موتور pitch موقت در حال توسعه است؛ کاربر گزارش داده پوستهٔ قبلی در FL Studio کار کرده است. این نسخهٔ جدید هنوز به تأیید شنیداری و میزبان نیاز دارد.
 
 ## مستندات
 
@@ -11,6 +11,7 @@
 - [طراحی بصری و رفتار رابط](visual-design.md)
 - [طرح آزمون و معیارهای پذیرش](qa-test-plan.md)
 - [نقشهٔ راه](roadmap.md)
+- [گزارش پیشرفت فازها و adapter](reports/realtime-adapter.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
 - [تصویر مرجع منتخب](visual-reference/vintage-shifter-concept-01.png)
@@ -50,8 +51,8 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ایِ عبور سیگنال** فقط Input، Output و Bypass دارد؛ Pitch، Character، Mix، Formant، preset و رابط نهایی ندارد و برای تولید موسیقی آماده نیست. ساخت Release و آزمون‌های خودکار روی Windows در [اجرای CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48092745645) برای کامیت `6b1a3ad` موفق بوده و خروجی آزمایشی همان‌جا در artifacts موجود است؛ کاربر گزارش داده پوسته در FL Studio تست شده و کار کرده است؛ موارد دقیق آزمون هنوز ثبت نشده‌اند. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است.
+خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ای** موتور موقت Rubber Band و کنترل‌های Pitch، Fine، Formant، Mix، Character، Input، Output و Bypass دارد؛ رابط آن فعلاً عمومی است و mode، preset و طراحی نهایی را ندارد. کیفیت، latency در automation و رفتار میزبان هنوز تأیید نشده و نسخه برای تولید نهایی آماده نیست. ساخت Release و آزمون‌های خودکار روی Windows در [اجرای CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48092745645) برای کامیت `6b1a3ad` موفق بوده و خروجی آزمایشی همان‌جا در artifacts موجود است؛ کاربر گزارش داده پوسته در FL Studio تست شده و کار کرده است؛ موارد دقیق آزمون هنوز ثبت نشده‌اند. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است.
 
 پوسته به JUCE 8.0.12 (commit ثابت با SHA-256) وابسته است؛ JUCE طبق مجوز خودش AGPLv3 یا مجوز تجاری دارد. صاحب پروژه استفادهٔ شخصی را اولویت داده است، اما شرایط وابستگی‌ها همچنان برقرار است. نسخهٔ دقیق مجوز پروژه و سازگاری آن با وابستگی‌ها پیش از توزیع باید تعیین شود؛ تا افزودن مجوز، این ریپو دارای مجوز نهایی تلقی نمی‌شود. این آزمون‌ها اجرای VST3 در FL Studio را تأیید نمی‌کنند.
 
-ابزارهای رندر و سنجش آفلاین دو موتور در [prototypes/README.md](prototypes/README.md) و نتایج اولیه در [گزارش DSP](reports/pitch-prototype-2026-12-08.md) هستند؛ این موتورها هنوز بخشی از پلاگین نیستند.
+ابزارهای رندر و سنجش آفلاین دو موتور در [prototypes/README.md](prototypes/README.md) و نتایج اولیه در [گزارش DSP](reports/pitch-prototype-2026-12-08.md) هستند؛ Rubber Band برای ادغام آزمایشی انتخاب شده و انتخاب نهایی منوط به آزمون شنیداری است.

@@ -1,8 +1,11 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "dsp/RealtimePitch.h"
+#include <array>
+#include <vector>
 
-// Development shell only. No pitch shifting or character processing yet.
+// Experimental development build; not a finished or validated product.
 class HalcyonProcessor final : public juce::AudioProcessor {
 public:
     HalcyonProcessor();
@@ -34,6 +37,16 @@ private:
     std::atomic<float>* input;
     std::atomic<float>* output;
     std::atomic<float>* bypass;
-    juce::SmoothedValue<float> inputGain, outputGain, bypassMix;
+    std::atomic<float>* pitch;
+    std::atomic<float>* fine;
+    std::atomic<float>* mix;
+    std::atomic<float>* character;
+    std::atomic<float>* formant;
+    juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue;
+    halcyon::RealtimePitch pitchEngine;
+    static constexpr int chunkSize = 512;
+    std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};
+    std::array<std::vector<float>, 2> rawDelay, trimDelay;
+    int delayWrite = 0, delayLength = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonProcessor)
 };

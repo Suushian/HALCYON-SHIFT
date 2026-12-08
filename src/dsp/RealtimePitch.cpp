@@ -1,0 +1,95 @@
+#include "RealtimePitch.h"
+#include <rubberband/RubberBandLiveShifter.h>
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace halcyon {
+namespace {
+float safePitch(float pitch) noexcept { return std::isfinite(pitch) ? std::clamp(pitch, -13.0f, 13.0f) : 0.0f; }
+}
+RealtimePitch::RealtimePitch() = default;
+RealtimePitch::~RealtimePitch() = default;
+void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant) {
+    if (rate < 8000 || rate > 192000 || channels < 1 || channels > 2)
+        throw std::invalid_argument("unsupported sample rate or channel count");
+    using S = RubberBand::RubberBandLiveShifter;
+    channels_ = channels;
+    engine_ = std::make_unique<S>(rate, channels, S::OptionChannelsTogether |
+        (formant ? S::OptionFormantPreserved : S::OptionFormantShifted));
+    blockSize_ = int(engine_->getBlockSize());
+    // Conservative fixed budget; fail instead of silently under-reporting delay.
+    // Probe the pitch range before processing and add a conservative margin.
+    maxEngineDelay_ = 0;
+    for (int cent = -1300; cent <= 1300; cent += 25) {
+        engine_->setPitchScale(std::pow(2.0, cent / 1200.0));
+        maxEngineDelay_ = std::max(maxEngineDelay_, int(engine_->getStartDelay()));
+    }
+    maxEngineDelay_ += 256; // margin for small variation after first processing
+    latency_ = maxEngineDelay_ + blockSize_;
+    lastPitch_ = safePitch(pitch);
+    engine_->setPitchScale(std::pow(2.0, lastPitch_/12.0));
+    lastFormant_ = formant;
+    ringSize_ = maxEngineDelay_ + 1;
+    position_ = write_ = fadeRemaining_ = 0;
+    blockIn_.assign(channels_, std::vector<float>(blockSize_, 0));
+    blockOut_.assign(channels_, std::vector<float>(blockSize_, 0));
+    delay_.assign(channels_, std::vector<float>(ringSize_, 0));
+    for (int ch = 0; ch < channels_; ++ch) {
+        inPointers_[ch] = blockIn_[ch].data();
+        outPointers_[ch] = blockOut_[ch].data();
+    }
+    // Pre-warm lazily initialized library paths off the audio thread. Reset
+    // restores the timeline; the output staging buffers must then be cleared.
+    engine_->setFormantOption(S::OptionFormantPreserved);
+    engine_->shift(inPointers_, outPointers_);
+    engine_->setFormantOption(S::OptionFormantShifted);
+    engine_->shift(inPointers_, outPointers_);
+    engine_->reset();
+    engine_->setPitchScale(std::pow(2.0, lastPitch_/12.0));
+    engine_->setFormantOption(formant ? S::OptionFormantPreserved : S::OptionFormantShifted);
+    for (auto& block : blockOut_) std::fill(block.begin(), block.end(), 0.0f);
+    const int engineDelay = int(engine_->getStartDelay());
+    currentTap_ = previousTap_ = std::max(0, maxEngineDelay_ - engineDelay);
+}
+void RealtimePitch::process(const float* const* input, float* const* output, int samples,
+                            float pitch, bool formant) noexcept {
+    if (!engine_ || !input || !output || samples <= 0) return;
+    for (int ch = 0; ch < channels_; ++ch) if (!input[ch] || !output[ch]) return;
+    const float target = safePitch(pitch);
+    for (int i = 0; i < samples; ++i) {
+        for (int ch = 0; ch < channels_; ++ch) {
+            const float sample = input[ch][i];
+            blockIn_[ch][position_] = std::isfinite(sample) ? sample : 0.0f;
+            const float wet = blockOut_[ch][position_];
+            delay_[ch][write_] = std::isfinite(wet) ? wet : 0.0f;
+            const int a = (write_ + ringSize_ - previousTap_) % ringSize_;
+            const int b = (write_ + ringSize_ - currentTap_) % ringSize_;
+            const float t = fadeRemaining_ > 0 ? 1.0f - float(fadeRemaining_) / float(blockSize_) : 1.0f;
+            output[ch][i] = delay_[ch][a] * (1.0f - t) + delay_[ch][b] * t;
+        }
+        if (fadeRemaining_ > 0 && --fadeRemaining_ == 0) previousTap_ = currentTap_;
+        if (++write_ == ringSize_) write_ = 0;
+        if (++position_ == blockSize_) {
+            position_ = 0;
+            // Process once before updating pitch: the library measures its
+            // resampler delay (with allocations) if setPitchScale is called
+            // before the first shift after reset.
+            engine_->shift(inPointers_, outPointers_);
+            // At most 0.25 semitone per internal block; no sample-accurate claim.
+            const float next = lastPitch_ + std::clamp(target - lastPitch_, -0.25f, 0.25f);
+            if (next != lastPitch_) {
+                engine_->setPitchScale(std::pow(2.0, next/12.0));
+                lastPitch_ = next;
+                const int tap = std::clamp(maxEngineDelay_ - int(engine_->getStartDelay()), 0, maxEngineDelay_);
+                if (tap != currentTap_) { previousTap_ = currentTap_; currentTap_ = tap; fadeRemaining_ = blockSize_; }
+            }
+            if (formant != lastFormant_) {
+                engine_->setFormantOption(formant ? RubberBand::RubberBandLiveShifter::OptionFormantPreserved
+                                                  : RubberBand::RubberBandLiveShifter::OptionFormantShifted);
+                lastFormant_ = formant;
+            }
+        }
+    }
+}
+}
