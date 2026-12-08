@@ -8,7 +8,7 @@
 
 ## فاز 1 — زیرساخت و Plugin shell
 
-انتخاب framework و ساخت VST3 با vendor/product ID، mono/stereo، state نسخه‌دار، automation، bypass و تست ساخت. ابتدا قرارداد و اجزای مستقل real-time توسعه یابند. UI موقت نباید کنترل بی‌عملکرد را قابلیت تمام‌شده نشان دهد. گیت: build روی Windows، scan/load/unload و state/automation در FL Studio. **در جریان:** جزء اولیهٔ output stage و کد پوستهٔ عبور سیگنال موجودند. build و آزمون واقعی پوسته در Windows/FL Studio هنوز باید تأیید شوند؛ Pitch هنوز پیاده‌سازی نشده است.
+انتخاب framework و ساخت VST3 با vendor/product ID، mono/stereo، state نسخه‌دار، automation، bypass و تست ساخت. ابتدا قرارداد و اجزای مستقل real-time توسعه یابند. UI موقت نباید کنترل بی‌عملکرد را قابلیت تمام‌شده نشان دهد. گیت: build روی Windows، scan/load/unload و state/automation در FL Studio. **در جریان:** جزء اولیهٔ output stage و کد پوستهٔ عبور سیگنال موجودند. build و آزمون خودکار پوسته در Windows CI برای کامیت `6b1a3ad` موفق بوده است؛ scan و آزمون FL Studio هنوز انجام نشده و Pitch پیاده‌سازی نشده است.
 
 ## فاز 2 — نمونه‌سازی و انتخاب موتور pitch
 

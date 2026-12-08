@@ -50,6 +50,6 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ایِ عبور سیگنال** فقط Input، Output و Bypass دارد؛ Pitch، Character، Mix، Formant، preset و رابط نهایی ندارد و برای تولید موسیقی آماده نیست. گیت build/scan واقعی در Windows و FL Studio باید جداگانه بررسی شود. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است؛ صرف وجود workflow به معنی موفقیت اجرای آن نیست.
+خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ایِ عبور سیگنال** فقط Input، Output و Bypass دارد؛ Pitch، Character، Mix، Formant، preset و رابط نهایی ندارد و برای تولید موسیقی آماده نیست. ساخت Release و آزمون‌های خودکار روی Windows در [اجرای CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48092745645) برای کامیت `6b1a3ad` موفق بوده و خروجی آزمایشی همان‌جا در artifacts موجود است؛ scan و آزمون واقعی در FL Studio هنوز انجام نشده‌اند. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است.
 
 پوسته به JUCE 8.0.12 (commit ثابت با SHA-256) وابسته است؛ JUCE طبق مجوز خودش AGPLv3 یا مجوز تجاری دارد. صاحب پروژه استفادهٔ شخصی را اولویت داده است، اما شرایط وابستگی‌ها همچنان برقرار است. نسخهٔ دقیق مجوز پروژه و سازگاری آن با وابستگی‌ها پیش از توزیع باید تعیین شود؛ تا افزودن مجوز، این ریپو دارای مجوز نهایی تلقی نمی‌شود. این آزمون‌ها اجرای VST3 در FL Studio را تأیید نمی‌کنند.
