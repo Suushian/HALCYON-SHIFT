@@ -64,6 +64,8 @@ int main() {
         juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary(*xml,data);
         assert(!p.applyPresetData(data.getData(),int(data.getSize())));
         for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
+        p.setStateInformation(data.getData(),int(data.getSize()));
+        for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
     };
     { auto bad=tree.createCopy(); bad.setProperty("schemaVersion",999,nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.removeChild(0,nullptr); checkRejected(bad); }
@@ -87,6 +89,7 @@ int main() {
     p.setStateInformation(legacyData.getData(),int(legacyData.getSize()));
     assert(near(param(p,"stereo_width").getValue(),0.5f));
     assert(!p.applyPresetData(nullptr,0));
+    p.setStateInformation(nullptr,0);
     assert(!p.loadPresetFile(preset.getSiblingFile("does-not-exist.hspreset")));
     assert(preset.deleteFile());
     // Bypass is raw input with same delay, independent of gains.

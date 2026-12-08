@@ -160,24 +160,10 @@ void HalcyonProcessor::getStateInformation(juce::MemoryBlock& destData) {
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
 }
 void HalcyonProcessor::setStateInformation(const void* data, int size) {
-    if (auto xml = getXmlFromBinary(data, size)) {
-        const int version = xml->getIntAttribute("schemaVersion", 0);
-        if (!xml->hasTagName("HALCYON_STATE") || (version != 1 && version != 2)) return;
-        auto tree = juce::ValueTree::fromXml(*xml);
-        if (!tree.isValid()) return;
-        if (version == 1) {
-            bool hasWidth = false;
-            for (const auto child : tree) if (child.getProperty("id").toString() == "stereo_width") hasWidth = true;
-            if (!hasWidth) {
-                juce::ValueTree width("PARAM");
-                width.setProperty("id", "stereo_width", nullptr);
-                width.setProperty("value", 100.0f, nullptr);
-                tree.appendChild(width, nullptr);
-            }
-            tree.setProperty("schemaVersion", 2, nullptr);
-        }
-        parameters.replaceState(tree);
-    }
+    // Host project state uses the same schema as preset files. Validate the
+    // entire tree before applying it, so corrupt state cannot partially alter
+    // parameters or inject invalid values on project recall.
+    (void) applyPresetData(data, size);
 }
 bool HalcyonProcessor::savePresetFile(const juce::File& file) {
     juce::MemoryBlock state;
