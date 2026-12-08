@@ -2,7 +2,7 @@
 
 پلاگین تغییر زیر و بمی با کاراکتر وینتیجِ ظریف. هدف نخست، VST3 روی Windows x64 و آزمون واقعی در FL Studio 2026 است. نام محصول کاری است و باید پیش از انتشار از نظر حقوقی بررسی شود.
 
-**وضعیت:** توسعهٔ نسخهٔ کامل، مرحلهٔ نخست. VST3 آزمایشی با یک موتور pitch موقت در حال توسعه است؛ کاربر گزارش داده پوسته و تست پیشنهادی نسخهٔ جدید بدون مشکل کار کرده‌اند؛ ارزیابی گستردهٔ شنیداری و میزبان هنوز لازم است.
+**وضعیت:** VST3 توسعه‌ای شامل کنترل‌های اصلی، Transient Mode و Stereo Link آزمایشی است. تست خودکار جایگزین ارزیابی شنیداری، کارایی و آزمون کامل FL Studio نیست؛ محصول هنوز آمادهٔ انتشار نیست.
 
 ## مستندات
 
@@ -14,6 +14,8 @@
 - [گزارش پیشرفت فازها و adapter](reports/realtime-adapter.md)
 - [گزارش مدیریت preset](reports/preset-phase.md)
 - [گزارش reset و tail](reports/reset-and-tail.md)
+- [گزارش Transient Mode](reports/transient-mode.md) و [Stereo Link](reports/stereo-link.md)
+- [راهنمای آزمون FL Studio](reports/fl-studio-validation.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
 - [تصویر مرجع منتخب](visual-reference/vintage-shifter-concept-01.png)
@@ -26,7 +28,7 @@
 
 ## شروع توسعه و آزمون
 
-[نقشهٔ راه فازبندی‌شده](roadmap.md) هدف نسخهٔ کامل را مشخص می‌کند. کد فعلی `src/OutputStage.*` یک جزء مستقل برای ترکیب سیگنال، gain خروجی و bypass با ramp است؛ نه پلاگین و نه یک pitch shifter. این جزء سه ورودیِ raw dry، dry با input gain و wet دریافت می‌کند؛ مصرف‌کننده باید gain ورودی هموار و یکسان را پیش از موتور و در مسیر dry اعمال کند. اتصال کامل و هماهنگی automation هنوز پیاده‌سازی نشده و این کد برای انتشار آماده نیست.
+[نقشهٔ راه فازبندی‌شده](roadmap.md) هدف نسخهٔ کامل و گیت‌های باز را مشخص می‌کند. کد پلاگین در `plugin/` و اجزای پردازش در `src/` قرار دارند. تست مستقل زیر فقط OutputStage را می‌سنجد و آزمون پلاگین یا میزبان نیست.
 
 آزمون روی Linux با کامپایلر C++17:
 
@@ -53,7 +55,9 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. این نسخهٔ **توسعه‌ای** موتور موقت Rubber Band و کنترل‌های Pitch، Fine، Formant، Mix، Character، Stereo Width، Input، Output و Bypass دارد؛ رابط اختصاصی اولیه و ذخیره/بارگذاری فایل preset دارد، اما mode و طراحی نهایی را ندارد. کیفیت، latency در automation و رفتار میزبان هنوز تأیید نشده و نسخه برای تولید نهایی آماده نیست. ساخت Release و آزمون‌های خودکار روی Windows در [اجرای CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48092745645) برای کامیت `6b1a3ad` موفق بوده و خروجی آزمایشی همان‌جا در artifacts موجود است؛ کاربر گزارش داده پوسته در FL Studio تست شده و کار کرده است؛ موارد دقیق آزمون هنوز ثبت نشده‌اند. workflow ویندوز در `.github/workflows/windows.yml` تعریف شده است.
+خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. نسخهٔ **توسعه‌ای** دارای Pitch، Fine، Formant، Mix، Character، Stereo Width، Stereo Link، Transient Mode، Input، Output و Bypass و ذخیره/بارگذاری preset است. Transient Mode شکل‌دهی پس از pitch است، نه الگوریتم‌های مستقل pitch؛ Stereo Link در استریو دو موتور هم‌زمان اجرا می‌کند. کیفیت شنیداری، کارایی، رفتار automation و پروژه در میزبان باید مطابق [راهنمای آزمون](reports/fl-studio-validation.md) تأیید شوند. این نسخه آمادهٔ تولید نهایی نیست.
+
+[اجرای Windows CI برای اتصال Stereo Link](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48148284961) بر روی commit `a9a8860` موفق بود و VST3 توسعه‌ای را به‌عنوان artifact آپلود کرده است. برای دانلود باید وارد GitHub شد؛ `HalcyonShift.vst3` را با ساختار پوشه‌اش در مسیر VST3 ویندوز نصب و در FL Studio اسکن کنید. آزمون قبلی کاربر مربوط به نسخهٔ پیش از Stereo Link و Transient Mode بوده است. workflow در `.github/workflows/windows.yml` تعریف شده است.
 
 پوسته به JUCE 8.0.12 (commit ثابت با SHA-256) وابسته است؛ JUCE طبق مجوز خودش AGPLv3 یا مجوز تجاری دارد. صاحب پروژه استفادهٔ شخصی را اولویت داده است، اما شرایط وابستگی‌ها همچنان برقرار است. نسخهٔ دقیق مجوز پروژه و سازگاری آن با وابستگی‌ها پیش از توزیع باید تعیین شود؛ تا افزودن مجوز، این ریپو دارای مجوز نهایی تلقی نمی‌شود. این آزمون‌ها اجرای VST3 در FL Studio را تأیید نمی‌کنند.
 

@@ -20,4 +20,4 @@
 
 ## schema 4 — Stereo Link
 
-قالب state/preset آزمایشی schema 4 پارامتر `stereo_link` را نگه می‌دارد. schemaهای 1، 2 و 3 به Stereo Link روشن مهاجرت می‌کنند و migration مربوط به mode و width نیز حفظ می‌شود. اعتبارسنجی، مقادیر غیر Boolean را رد می‌کند. نتیجهٔ Windows و آزمون واقعی پروژه برای commit مربوط باید جداگانه بررسی شوند.
+قالب state/preset آزمایشی schema 4 پارامتر `stereo_link` را نگه می‌دارد. schemaهای 1، 2 و 3 به Stereo Link روشن مهاجرت می‌کنند و migration مربوط به mode و width نیز حفظ می‌شود. اعتبارسنجی، مقادیر غیر Boolean را رد می‌کند. [Windows CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48148284961) برای commit `a9a8860` موفق بود؛ آزمون واقعی ذخیره و بازیابی پروژه در FL Studio همچنان باز است.

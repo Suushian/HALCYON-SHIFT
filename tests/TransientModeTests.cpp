@@ -22,6 +22,15 @@ int main(){
   assert(minSoft<.90f && minSoft>=.649f && maxPunch>1.1f && maxPunch<=1.351f);
   neutral.setMode(2);
   for(int i=0;i<rate/8;++i){float a=.2f,b=0;neutral.process(a,b,1);assert(std::isfinite(a)&&a>=.2f&&a<=.271f);}
+  // During rapid mode automation, the bounded smoothed gain cannot jump
+  // abruptly between its extremes for a constant finite input.
+  halcyon::TransientMode automated; automated.prepare(rate,0); float previousGain=1.f;
+  for(int i=0;i<rate/2;++i){
+   if(i%101==0) automated.setMode((i/101)%3);
+   float l=.25f,r=.125f;automated.process(l,r,2);
+   float gain=l/.25f;assert(std::abs(gain-previousGain)<.02f);previousGain=gain;
+   assert(std::abs(r-l*.5f)<1e-6f);
+  }
   neutral.reset(0);float l=std::numeric_limits<float>::quiet_NaN(),r=std::numeric_limits<float>::infinity();neutral.process(l,r,2);assert(l==0 && r==0);
  }
 }

@@ -46,6 +46,21 @@ int main(){
   for(int pos=0;pos<n;){int count=std::min(137,n-pos);const float* ip[]={in.data()+pos,in.data()+pos};float* op[]={out.data()+pos,right.data()+pos};bank.process(ip,op,count,0,false,linked);pos+=count;}
   auto peak=std::max_element(out.begin(),out.end(),[](float a,float b){return std::abs(a)<std::abs(b);});assert(std::abs(int(peak-out.begin())-off-bank.latencySamples())<=1);assert(std::abs(*peak)>.1f);
  }
+ // Link automation must be independent of host block segmentation when
+ // parameter events occur at the same sample positions.
+ {
+  halcyon::StereoLinkPitch aBank,bBank; aBank.prepare(rate,2,3,false,true);bBank.prepare(rate,2,3,false,true);
+  auto render=[&](halcyon::StereoLinkPitch& bank,std::vector<float>& left,std::vector<float>& right,int chunk){
+   for(int pos=0;pos<total;) {
+    const int untilEvent=4096-(pos%4096), n=std::min({chunk,untilEvent,total-pos});
+    const float* in[]={l.data()+pos,r.data()+pos};float* out[]={left.data()+pos,right.data()+pos};
+    bank.process(in,out,n,3,false,(pos/4096)%2==0);pos+=n;
+   }
+  };
+  render(aBank,a,b,64);render(bBank,x,y,777);
+  for(int i=0;i<total;++i){assert(std::abs(a[i]-x[i])<1e-6f);assert(std::abs(b[i]-y[i])<1e-6f);}
+  assert(aBank.diagnosticCount()==0&&bBank.diagnosticCount()==0);
+ }
  halcyon::StereoLinkPitch one,two;one.prepare(rate,1,0,false,true);two.prepare(rate,1,0,false,false);
  for(int pos=0;pos<total;){int n=std::min(137,total-pos);const float* in[]={l.data()+pos};float* out1[]={a.data()+pos};float* out2[]={b.data()+pos};one.process(in,out1,n,0,false,true);two.process(in,out2,n,0,false,false);pos+=n;}
  for(int i=0;i<total;++i)assert(std::abs(a[i]-b[i])<1e-7f);
