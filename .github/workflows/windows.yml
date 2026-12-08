@@ -55,6 +55,14 @@ jobs:
           }
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Measure experimental engine configurations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          & build/Release/variant_benchmark.exe 2>&1 | Tee-Object -FilePath build/Release/engine-benchmark.csv
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Write-Host "::error::Engine benchmark failed with exit $code"; exit $code }
+          Get-Content build/Release/engine-benchmark.csv | ForEach-Object { Write-Host "::notice::$($_)" }
       - name: Upload offline DSP tools
         uses: actions/upload-artifact@v4
         with:
@@ -63,4 +71,5 @@ jobs:
             build/Release/pitch_probe.exe
             build/Release/pitch_render.exe
             build/Release/variant_benchmark.exe
+            build/Release/engine-benchmark.csv
           if-no-files-found: error
