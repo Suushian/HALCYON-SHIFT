@@ -13,6 +13,7 @@
 - [نقشهٔ راه](roadmap.md)
 - [گزارش پیشرفت فازها و adapter](reports/realtime-adapter.md)
 - [گزارش مدیریت preset](reports/preset-phase.md)
+- [گزارش reset و tail](reports/reset-and-tail.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
 - [تصویر مرجع منتخب](visual-reference/vintage-shifter-concept-01.png)

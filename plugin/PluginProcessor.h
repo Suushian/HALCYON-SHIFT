@@ -12,6 +12,8 @@ public:
     const juce::String getName() const override { return "Halcyon Shift Development"; }
     void prepareToPlay(double sampleRate, int maxBlockSize) override;
     void releaseResources() override {}
+    // Only signal here: hosts may request reset from a different thread.
+    void reset() override { resetRequested.store(true, std::memory_order_release); }
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -20,7 +22,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return tailSeconds.load(std::memory_order_relaxed); }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -57,5 +59,7 @@ private:
     std::array<std::vector<float>, 2> rawDelay, trimDelay;
     int delayWrite = 0, delayLength = 0;
     std::atomic<float> inputPeak{0.0f}, outputPeak{0.0f};
+    std::atomic<bool> resetRequested{false};
+    std::atomic<double> tailSeconds{0.5};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonProcessor)
 };

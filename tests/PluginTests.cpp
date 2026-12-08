@@ -136,6 +136,32 @@ int main() {
     p.processBlock(dryTest,midi);
     assert(near(dryTest.getSample(0,p.getLatencySamples()),0.75f));
     assert(near(dryTest.getSample(1,p.getLatencySamples()),-0.25f));
+    // Host reset clears all delayed dry/wet history, preserves settings and
+    // accepts repeated resets before the next callback.
+    set(p,"mix",100); set(p,"pitch",3); set(p,"formant",1); set(p,"bypass",0);
+    p.prepareToPlay(48000,128);
+    assert(p.getTailLengthSeconds() >= 0.5 + double(p.getLatencySamples()) / 48000.0);
+    juce::AudioBuffer<float> signal(2,137);
+    for (int block=0; block<90; ++block) {
+        for (int ch=0; ch<2; ++ch) for (int i=0; i<137; ++i) signal.setSample(ch,i,0.3f);
+        p.processBlock(signal,midi);
+    }
+    const float pitchBefore=param(p,"pitch").getValue(), formantBefore=param(p,"formant").getValue();
+    p.reset(); p.reset();
+    for (int block=0; block<100; ++block) {
+        signal.clear(); p.processBlock(signal,midi);
+        for (int ch=0; ch<2; ++ch) for (int i=0; i<137; ++i) assert(std::abs(signal.getSample(ch,i)) < 1e-9f);
+    }
+    assert(near(param(p,"pitch").getValue(),pitchBefore));
+    assert(near(param(p,"formant").getValue(),formantBefore));
+    // Repeat for delayed dry bypass history.
+    set(p,"bypass",1); p.prepareToPlay(48000,128);
+    signal.clear(); signal.setSample(0,0,0.5f); signal.setSample(1,0,0.5f); p.processBlock(signal,midi);
+    p.reset();
+    for(int block=0;block<100;++block) {
+        signal.clear(); p.processBlockBypassed(signal,midi);
+        for (int ch=0; ch<2; ++ch) for (int i=0; i<137; ++i) assert(signal.getSample(ch,i)==0.0f);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     assert(editor && editor->getWidth()==760 && editor->getHeight()==520);
 }

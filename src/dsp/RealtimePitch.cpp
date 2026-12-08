@@ -52,6 +52,20 @@ void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant) {
     const int engineDelay = int(engine_->getStartDelay());
     currentTap_ = previousTap_ = std::max(0, maxEngineDelay_ - engineDelay);
 }
+void RealtimePitch::reset(float pitch, bool formant) noexcept {
+    if (!engine_) return;
+    lastPitch_ = safePitch(pitch);
+    engine_->setPitchScale(std::pow(2.0, lastPitch_ / 12.0));
+    engine_->setFormantOption(formant ? RubberBand::RubberBandLiveShifter::OptionFormantPreserved
+                                      : RubberBand::RubberBandLiveShifter::OptionFormantShifted);
+    engine_->reset();
+    lastFormant_ = formant;
+    for (auto& block : blockIn_) std::fill(block.begin(), block.end(), 0.0f);
+    for (auto& block : blockOut_) std::fill(block.begin(), block.end(), 0.0f);
+    for (auto& ring : delay_) std::fill(ring.begin(), ring.end(), 0.0f);
+    position_ = write_ = fadeRemaining_ = 0;
+    currentTap_ = previousTap_ = std::clamp(maxEngineDelay_ - int(engine_->getStartDelay()), 0, maxEngineDelay_);
+}
 void RealtimePitch::process(const float* const* input, float* const* output, int samples,
                             float pitch, bool formant) noexcept {
     if (!engine_ || !input || !output || samples <= 0) return;

@@ -15,6 +15,9 @@ public:
     RealtimePitch(const RealtimePitch&) = delete;
     RealtimePitch& operator=(const RealtimePitch&) = delete;
     void prepare(int sampleRate, int channels, float semitones = 0, bool preserveFormant = false);
+    // Call only on the processing thread or while processing is stopped.
+    // Uses preallocated scratch in the patched Rubber Band build.
+    void reset(float semitones, bool preserveFormant) noexcept;
     void process(const float* const* input, float* const* output, int samples,
                  float semitones, bool preserveFormant) noexcept;
     int latencySamples() const noexcept { return latency_; }

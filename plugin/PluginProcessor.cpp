@@ -49,6 +49,7 @@ bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
 }
 void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     if (!std::isfinite(sampleRate) || sampleRate <= 0.0) sampleRate = 48000.0;
+    resetRequested.store(false, std::memory_order_release);
     inputGain.reset(sampleRate, 0.01);
     outputGain.reset(sampleRate, 0.01);
     bypassMix.reset(sampleRate, 0.01);
@@ -66,6 +67,9 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
                         formant->load() >= 0.5f);
     const int delay = pitchEngine.latencySamples();
     setLatencySamples(delay);
+    // Conservative tail allowance beyond the fixed latency; host behaviour and
+    // listening across sources still require validation.
+    tailSeconds.store(0.5 + double(delay) / sampleRate, std::memory_order_relaxed);
     delayLength = delay + 1; delayWrite = 0;
     for (auto& ring : rawDelay) ring.assign(static_cast<size_t>(delayLength), 0.0f);
     for (auto& ring : trimDelay) ring.assign(static_cast<size_t>(delayLength), 0.0f);
@@ -87,6 +91,20 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
     widthValue.setTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
     const float transpose = finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f)/100.0f;
     const bool preserve = formant->load() >= 0.5f;
+    if (resetRequested.exchange(false, std::memory_order_acq_rel)) {
+        pitchEngine.reset(transpose, preserve);
+        for (auto& ring : rawDelay) std::fill(ring.begin(), ring.end(), 0.0f);
+        for (auto& ring : trimDelay) std::fill(ring.begin(), ring.end(), 0.0f);
+        delayWrite = 0;
+        inputGain.setCurrentAndTargetValue(dbGain(input->load()));
+        outputGain.setCurrentAndTargetValue(dbGain(output->load()));
+        bypassMix.setCurrentAndTargetValue(hostBypass || bypass->load() >= 0.5f ? 1.0f : 0.0f);
+        mixValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(mix->load(), 100.0f) / 100.0f));
+        characterValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
+        widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
+        inputPeak.store(0.0f, std::memory_order_relaxed);
+        outputPeak.store(0.0f, std::memory_order_relaxed);
+    }
     const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels(), 2);
     float inPeak = 0.0f, outPeak = 0.0f;
     for (int channel = channels; channel < buffer.getNumChannels(); ++channel) buffer.clear(channel, 0, buffer.getNumSamples());

@@ -73,6 +73,18 @@ int main() {
         trackNew=true; p.processBlock(empty,midi); trackNew=false;
         assert(news.load()==0);
         std::cout<<rate<<','<<channels<<','<<processed<<','<<elapsed<<','<<(elapsed/(double(processed)/rate))<<','<<(worst*1000)<<'\n';
+        // Reset through the host-facing entry point while tracking C++ new on
+        // this thread; repeated requests coalesce until the next callback.
+        juce::AudioBuffer<float> flush(channels,128);
+        for (int ch=0;ch<channels;++ch) for(int i=0;i<128;++i) flush.setSample(ch,i,0.3f);
+        p.processBlock(flush,midi);
+        p.reset(); p.reset();
+        for(int block=0;block<80;++block) {
+            flush.clear(); trackNew=true; p.processBlock(flush,midi); trackNew=false;
+            for(int ch=0;ch<channels;++ch) for(int i=0;i<128;++i)
+                assert(std::abs(flush.getSample(ch,i))<1e-9f);
+        }
+        assert(news.load()==0);
         // Re-prepare must discard old delay contents; dry silence must stay silent.
         set(p,"bypass",1); p.releaseResources(); p.prepareToPlay(rate,128);
         for(int step=0;step<100;++step) {

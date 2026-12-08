@@ -13,7 +13,7 @@
 #include <cstdio>
 
 static std::atomic<int> allocations{0};
-static bool trackAllocations = false;
+static thread_local bool trackAllocations = false;
 void* operator new(std::size_t size) {
     if (trackAllocations) ++allocations;
     if (auto* p = std::malloc(size ? size : 1)) return p;
@@ -21,6 +21,24 @@ void* operator new(std::size_t size) {
 }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+#if defined(HALCYON_WRAP_HEAP)
+extern "C" void* __real_malloc(std::size_t);
+extern "C" void* __real_calloc(std::size_t, std::size_t);
+extern "C" void* __real_realloc(void*, std::size_t);
+extern "C" void* __wrap_malloc(std::size_t n) {
+    if (trackAllocations) ++allocations;
+    return __real_malloc(n);
+}
+extern "C" void* __wrap_calloc(std::size_t n, std::size_t size) {
+    if (trackAllocations) ++allocations;
+    return __real_calloc(n,size);
+}
+extern "C" void* __wrap_realloc(void* p, std::size_t n) {
+    if (trackAllocations) ++allocations;
+    return __real_realloc(p,n);
+}
+#endif
 
 using halcyon::RealtimePitch;
 int main() {
@@ -58,8 +76,49 @@ int main() {
         for(float value:out) assert(std::isfinite(value));
     }
     trackAllocations = false;
-    assert(allocations == 0); // operator new only, not a general malloc/lock audit
+    assert(allocations == 0); // see platform-specific heap instrumentation below
     c.process(nullptr,nullptr,0,0,false);
+    // Regression: reset after partial blocks and accumulated history clears
+    // the engine and adapter, including repeated resets before processing.
+    for (int sr : {44100,48000,88200,96000}) for (int channels : {1,2}) {
+        RealtimePitch dirty; dirty.prepare(sr,channels,3,true);
+        constexpr int block=137;
+        float input0[block], input1[block], result0[block], result1[block];
+        std::fill(input0,input0+block,0.5f); std::fill(input1,input1+block,-0.25f);
+        const float* inputs[]={input0,input1}; float* results[]={result0,result1};
+        for (int i=0; i<100; ++i) dirty.process(inputs,results,block,3,true);
+        allocations=0; trackAllocations=true;
+        dirty.reset(-7,false);
+        dirty.reset(3,true); // before first post-reset shift
+        trackAllocations=false;
+        assert(allocations == 0);
+        std::fill(input0,input0+block,0); std::fill(input1,input1+block,0);
+        for (int i=0; i<200; ++i) {
+            trackAllocations=true;
+            dirty.process(inputs,results,block,3,true);
+            trackAllocations=false;
+            for (int ch=0;ch<channels;++ch) for (int k=0;k<block;++k)
+                assert(std::abs(results[ch][k]) < 1e-9f);
+        }
+        assert(allocations == 0);
+    }
+    // Impulse residuals for representative pitch extremes must fit the
+    // provisional tail allowance (0.5 seconds beyond the fixed latency).
+    for (int sr : {48000,96000}) for (float shift : {-13.f,0.f,13.f}) for (bool formant : {false,true}) {
+        RealtimePitch impulse; impulse.prepare(sr,1,shift,formant);
+        const int offset=sr/4, length=sr*2;
+        std::vector<float> input(length), output(length);
+        input[offset]=0.9f;
+        for (int pos=0;pos<length;) {
+            int count=std::min(137,length-pos);
+            const float* ips[]={input.data()+pos}; float* ops[]={output.data()+pos};
+            impulse.process(ips,ops,count,shift,formant); pos+=count;
+        }
+        int last=-1;
+        for (int i=0;i<length;++i) if (std::abs(output[i])>1e-7f) last=i;
+        assert(last>=offset);
+        assert(last-offset <= impulse.latencySamples()+sr/2);
+    }
     // Reinitialization clears stream history and changes channel layout safely.
     c.prepare(96000,1,-7,true);
     assert(c.latencySamples()>0);
