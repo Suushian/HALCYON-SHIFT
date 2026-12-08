@@ -57,7 +57,8 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     setupKnob(character,25," %","Experimental soft saturation. Set to zero for neutral colour.");
     setupKnob(input,0," dB","Input gain before the pitch engine.");
     setupKnob(output,0," dB","Output gain after the mix.");
-    for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output}) addAndMakeVisible(*slider);
+    setupKnob(stereo,100," %","Wet stereo width: 0% mono, 100% unchanged, 200% wider. Mono input is unchanged.");
+    for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) addAndMakeVisible(*slider);
     formant.setTooltip("Experimental vocal formant preservation.");
     bypass.setTooltip("When checked, only latency-aligned untrimmed input is heard.");
     addAndMakeVisible(formant); addAndMakeVisible(bypass);
@@ -78,6 +79,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     characterAttach=std::make_unique<SliderAttach>(state,"character",character);
     inputAttach=std::make_unique<SliderAttach>(state,"input",input);
     outputAttach=std::make_unique<SliderAttach>(state,"output",output);
+    stereoAttach=std::make_unique<SliderAttach>(state,"stereo_width",stereo);
     formantAttach=std::make_unique<ButtonAttach>(state,"formant",formant);
     bypassAttach=std::make_unique<ButtonAttach>(state,"bypass",bypass);
     setSize(760,520); startTimerHz(30);
@@ -88,9 +90,10 @@ void HalcyonEditor::resized() {
     mix.setBounds(559,137,112,112);
     character.setBounds(559,273,112,112);
     formant.setBounds(61,307,170,25);
-    fine.setBounds(224,423,78,78);
-    input.setBounds(332,423,78,78);
-    output.setBounds(440,423,78,78);
+    fine.setBounds(180,423,78,78);
+    input.setBounds(273,423,78,78);
+    output.setBounds(366,423,78,78);
+    stereo.setBounds(459,423,78,78);
     bypass.setBounds(585,447,125,26);
     presetStatus.setBounds(346,21,210,24);
     loadPreset.setBounds(568,21,72,25);
@@ -122,9 +125,10 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     g.drawText("CHARACTER",550,249,130,20,juce::Justification::centred);
     g.drawText("IN",91,113,30,16,juce::Justification::centred);
     g.drawText("OUT",130,113,30,16,juce::Justification::centred);
-    g.drawText("FINE",224,404,78,18,juce::Justification::centred);
-    g.drawText("INPUT",332,404,78,18,juce::Justification::centred);
-    g.drawText("OUTPUT",440,404,78,18,juce::Justification::centred);
+    g.drawText("FINE",180,404,78,18,juce::Justification::centred);
+    g.drawText("INPUT",273,404,78,18,juce::Justification::centred);
+    g.drawText("OUTPUT",366,404,78,18,juce::Justification::centred);
+    g.drawText("STEREO",459,404,78,18,juce::Justification::centred);
     drawMeter(g,100,135,inMeter); drawMeter(g,139,135,outMeter);
     g.setColour(cream.withAlpha(0.5f)); g.setFont(juce::Font(10.0f));
     g.drawText("EXPERIMENTAL ENGINE",284,332,192,18,juce::Justification::centred);

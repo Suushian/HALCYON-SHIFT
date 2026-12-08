@@ -49,7 +49,8 @@ private:
     std::atomic<float>* mix;
     std::atomic<float>* character;
     std::atomic<float>* formant;
-    juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue;
+    std::atomic<float>* stereoWidth;
+    juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue, widthValue;
     halcyon::RealtimePitch pitchEngine;
     static constexpr int chunkSize = 512;
     std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};

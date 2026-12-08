@@ -13,6 +13,10 @@ if(BUILD_TESTING)
   add_executable(output_stage_tests tests/OutputStageTests.cpp)
   target_link_libraries(output_stage_tests PRIVATE halcyon_output_stage)
   add_test(NAME output_stage COMMAND output_stage_tests)
+  add_executable(stereo_width_tests tests/StereoWidthTests.cpp)
+  target_include_directories(stereo_width_tests PRIVATE src)
+  target_compile_features(stereo_width_tests PRIVATE cxx_std_17)
+  add_test(NAME stereo_width COMMAND stereo_width_tests)
 endif()
 
 # Experimental Rubber Band adapter and optional offline comparison tools.

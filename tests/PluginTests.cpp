@@ -58,19 +58,34 @@ int main() {
     assert(p.loadPresetFile(preset));
     for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
     auto tree = p.getParametersState().copyState();
-    tree.setProperty("schemaVersion",1,nullptr);
+    tree.setProperty("schemaVersion",2,nullptr);
     auto checkRejected = [&](const juce::ValueTree& invalid) {
         auto xml=invalid.createXml(); assert(xml != nullptr);
         juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary(*xml,data);
         assert(!p.applyPresetData(data.getData(),int(data.getSize())));
         for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
     };
-    { auto bad=tree.createCopy(); bad.setProperty("schemaVersion",2,nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); bad.setProperty("schemaVersion",999,nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.removeChild(0,nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(1).setProperty("id",bad.getChild(0).getProperty("id"),nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","invalid",nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value",1000000,nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","nan",nullptr); checkRejected(bad); }
+    // Version 1 presets and project states predate stereo width and must
+    // restore its neutral default, not whatever the current instance uses.
+    auto legacy=tree.createCopy();
+    for (int i=legacy.getNumChildren()-1;i>=0;--i)
+        if (legacy.getChild(i).getProperty("id").toString()=="stereo_width") legacy.removeChild(i,nullptr);
+    legacy.setProperty("schemaVersion",1,nullptr);
+    juce::MemoryBlock legacyData;
+    auto legacyXml=legacy.createXml(); assert(legacyXml != nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*legacyXml,legacyData);
+    set(p,"stereo_width",0);
+    assert(p.applyPresetData(legacyData.getData(),int(legacyData.getSize())));
+    assert(near(param(p,"stereo_width").getValue(),0.5f));
+    set(p,"stereo_width",0);
+    p.setStateInformation(legacyData.getData(),int(legacyData.getSize()));
+    assert(near(param(p,"stereo_width").getValue(),0.5f));
     assert(!p.applyPresetData(nullptr,0));
     assert(!p.loadPresetFile(preset.getSiblingFile("does-not-exist.hspreset")));
     assert(preset.deleteFile());
@@ -103,6 +118,24 @@ int main() {
     assert(crossings>100);
     const double hz=double(crossings-1)*48000/double(last-first);
     assert(std::abs(1200*std::log2(hz/(220*std::pow(2.0,3.0/12))))<5.0);
+    // Wet 0% width produces a mono stereo output without affecting dry mix.
+    set(p,"stereo_width",0); set(p,"pitch",0); set(p,"mix",100);
+    p.prepareToPlay(48000,128);
+    for(int pos=0;pos<48000;pos+=128) {
+        juce::AudioBuffer<float> b(2,128);
+        for(int i=0;i<128;++i) {
+            b.setSample(0,i,float(0.2*std::sin(2*3.141592653589793*220*(pos+i)/48000)));
+            b.setSample(1,i,0.0f);
+        }
+        p.processBlock(b,midi);
+        for(int i=0;i<128;++i) assert(near(b.getSample(0,i),b.getSample(1,i)));
+    }
+    set(p,"mix",0); set(p,"stereo_width",0); p.prepareToPlay(48000,128);
+    juce::AudioBuffer<float> dryTest(2,p.getLatencySamples()+1); dryTest.clear();
+    dryTest.setSample(0,0,0.75f); dryTest.setSample(1,0,-0.25f);
+    p.processBlock(dryTest,midi);
+    assert(near(dryTest.getSample(0,p.getLatencySamples()),0.75f));
+    assert(near(dryTest.getSample(1,p.getLatencySamples()),-0.25f));
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     assert(editor && editor->getWidth()==760 && editor->getHeight()==520);
 }

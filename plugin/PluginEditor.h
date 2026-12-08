@@ -20,7 +20,7 @@ private:
     void drawMeter(juce::Graphics&, int x, int y, float level);
     HalcyonProcessor& processor;
     HalcyonLook look;
-    juce::Slider pitch, fine, mix, character, input, output;
+    juce::Slider pitch, fine, mix, character, input, output, stereo;
     juce::ToggleButton formant{"PRESERVE FORMANTS"}, bypass{"BYPASS"};
     juce::TextButton loadPreset{"LOAD"}, savePreset{"SAVE"};
     juce::Label presetStatus;
@@ -28,7 +28,7 @@ private:
     bool presetDialogOpen = false;
     using SliderAttach = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttach = juce::AudioProcessorValueTreeState::ButtonAttachment;
-    std::unique_ptr<SliderAttach> pitchAttach, fineAttach, mixAttach, characterAttach, inputAttach, outputAttach;
+    std::unique_ptr<SliderAttach> pitchAttach, fineAttach, mixAttach, characterAttach, inputAttach, outputAttach, stereoAttach;
     std::unique_ptr<ButtonAttach> formantAttach, bypassAttach;
     juce::TooltipWindow tooltips{this, 600};
     float inMeter = 0.0f, outMeter = 0.0f;
