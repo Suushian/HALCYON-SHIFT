@@ -16,6 +16,9 @@ HalcyonLook::HalcyonLook() {
     setColour(juce::Slider::textBoxTextColourId, amber);
     setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff111213));
     setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xff464544));
+    setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff111213));
+    setColour(juce::ComboBox::textColourId, cream);
+    setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff777876));
     setColour(juce::TextButton::buttonColourId, juce::Colour(0xff252627));
     setColour(juce::TextButton::textColourOffId, cream);
     setColour(juce::ToggleButton::textColourId, cream);
@@ -62,6 +65,9 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     formant.setTooltip("Experimental vocal formant preservation.");
     bypass.setTooltip("When checked, only latency-aligned untrimmed input is heard.");
     addAndMakeVisible(formant); addAndMakeVisible(bypass);
+    mode.addItem("NEUTRAL",1); mode.addItem("SOFT",2); mode.addItem("PUNCH",3);
+    mode.setTooltip("Wet transient shaping after pitch: neutral, soften or accent. Experimental; no transient reconstruction.");
+    addAndMakeVisible(mode);
     loadPreset.setTooltip("Load a HALCYON preset file.");
     savePreset.setTooltip("Save the current parameters to a HALCYON preset file.");
     loadPreset.onClick = [this] { choosePreset(false); };
@@ -82,6 +88,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     stereoAttach=std::make_unique<SliderAttach>(state,"stereo_width",stereo);
     formantAttach=std::make_unique<ButtonAttach>(state,"formant",formant);
     bypassAttach=std::make_unique<ButtonAttach>(state,"bypass",bypass);
+    modeAttach=std::make_unique<ComboAttach>(state,"mode",mode);
     setSize(760,520); startTimerHz(30);
 }
 HalcyonEditor::~HalcyonEditor() { stopTimer(); setLookAndFeel(nullptr); }
@@ -90,6 +97,7 @@ void HalcyonEditor::resized() {
     mix.setBounds(559,137,112,112);
     character.setBounds(559,273,112,112);
     formant.setBounds(61,307,170,25);
+    mode.setBounds(61,361,170,26);
     fine.setBounds(180,423,78,78);
     input.setBounds(273,423,78,78);
     output.setBounds(366,423,78,78);
@@ -123,6 +131,7 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     g.drawText("PITCH",283,82,194,20,juce::Justification::centred);
     g.drawText("MIX",559,114,112,20,juce::Justification::centred);
     g.drawText("CHARACTER",550,249,130,20,juce::Justification::centred);
+    g.drawText("TRANSIENT MODE",61,340,170,18,juce::Justification::centredLeft);
     g.drawText("IN",91,113,30,16,juce::Justification::centred);
     g.drawText("OUT",130,113,30,16,juce::Justification::centred);
     g.drawText("FINE",180,404,78,18,juce::Justification::centred);

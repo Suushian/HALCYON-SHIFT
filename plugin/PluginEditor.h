@@ -21,6 +21,7 @@ private:
     HalcyonProcessor& processor;
     HalcyonLook look;
     juce::Slider pitch, fine, mix, character, input, output, stereo;
+    juce::ComboBox mode;
     juce::ToggleButton formant{"PRESERVE FORMANTS"}, bypass{"BYPASS"};
     juce::TextButton loadPreset{"LOAD"}, savePreset{"SAVE"};
     juce::Label presetStatus;
@@ -28,8 +29,10 @@ private:
     bool presetDialogOpen = false;
     using SliderAttach = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttach = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ComboAttach = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     std::unique_ptr<SliderAttach> pitchAttach, fineAttach, mixAttach, characterAttach, inputAttach, outputAttach, stereoAttach;
     std::unique_ptr<ButtonAttach> formantAttach, bypassAttach;
+    std::unique_ptr<ComboAttach> modeAttach;
     juce::TooltipWindow tooltips{this, 600};
     float inMeter = 0.0f, outMeter = 0.0f;
     unsigned engineWarnings = 0;

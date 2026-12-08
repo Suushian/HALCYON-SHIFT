@@ -7,6 +7,7 @@
 
 namespace {
 float finiteOr(float v, float fallback) noexcept { return std::isfinite(v) ? v : fallback; }
+int safeMode(float v) noexcept { return int(std::round(juce::jlimit(0.0f, 2.0f, finiteOr(v, 0.0f)))); }
 float dbGain(float db) noexcept {
     return juce::Decibels::decibelsToGain(juce::jlimit(-24.0f, 24.0f, finiteOr(db, 0.0f)));
 }
@@ -30,6 +31,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HalcyonProcessor::createPara
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"formant", 1}, "Preserve Formants", false));
     layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"stereo_width", 1}, "Stereo Width (%)",
         juce::NormalisableRange<float>{0.0f, 200.0f, 0.1f}, 100.0f));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"mode", 1}, "Transient Mode",
+        juce::StringArray{"Neutral", "Soft", "Punch"}, 0));
     return layout;
 }
 HalcyonProcessor::HalcyonProcessor()
@@ -40,7 +43,7 @@ HalcyonProcessor::HalcyonProcessor()
       bypass(parameters.getRawParameterValue("bypass")), pitch(parameters.getRawParameterValue("pitch")),
       fine(parameters.getRawParameterValue("fine")), mix(parameters.getRawParameterValue("mix")),
       character(parameters.getRawParameterValue("character")), formant(parameters.getRawParameterValue("formant")),
-      stereoWidth(parameters.getRawParameterValue("stereo_width")) {}
+      stereoWidth(parameters.getRawParameterValue("stereo_width")), mode(parameters.getRawParameterValue("mode")) {}
 
 bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
     const auto in = layout.getMainInputChannelSet();
@@ -62,6 +65,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     mixValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(mix->load(), 100.0f) / 100.0f));
     characterValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
     widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
+    transientMode.prepare(sampleRate, safeMode(mode->load()));
     pitchEngine.prepare(int(sampleRate), getTotalNumInputChannels(),
                         finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f) / 100.0f,
                         formant->load() >= 0.5f);
@@ -93,6 +97,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
     const bool preserve = formant->load() >= 0.5f;
     if (resetRequested.exchange(false, std::memory_order_acq_rel)) {
         pitchEngine.reset(transpose, preserve);
+        transientMode.reset(safeMode(mode->load()));
         for (auto& ring : rawDelay) std::fill(ring.begin(), ring.end(), 0.0f);
         for (auto& ring : trimDelay) std::fill(ring.begin(), ring.end(), 0.0f);
         delayWrite = 0;
@@ -105,6 +110,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         inputPeak.store(0.0f, std::memory_order_relaxed);
         outputPeak.store(0.0f, std::memory_order_relaxed);
     }
+    transientMode.setMode(safeMode(mode->load()));
     const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels(), 2);
     float inPeak = 0.0f, outPeak = 0.0f;
     for (int channel = channels; channel < buffer.getNumChannels(); ++channel) buffer.clear(channel, 0, buffer.getNumSamples());
@@ -137,6 +143,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
                 const float drive = 1.0f + 3.0f * colour;
                 wetFrame[ch] = colour == 0.0f ? wet : wet * (1.0f-colour) + colour * std::tanh(drive*wet)/drive;
             }
+            if (channels > 0) transientMode.process(wetFrame[0], wetFrame[1], channels);
             if (channels == 2) halcyon::applyStereoWidth(wetFrame[0], wetFrame[1], width);
             for (int ch=0; ch<channels; ++ch) {
                 const float raw = rawDelay[ch][read], dry = trimDelay[ch][read];
@@ -156,7 +163,7 @@ juce::AudioProcessorEditor* HalcyonProcessor::createEditor() {
 }
 void HalcyonProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = parameters.copyState();
-    state.setProperty("schemaVersion", 2, nullptr);
+    state.setProperty("schemaVersion", 3, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
 }
 void HalcyonProcessor::setStateInformation(const void* data, int size) {
@@ -183,9 +190,9 @@ bool HalcyonProcessor::applyPresetData(const void* data, int size) {
     auto xml = getXmlFromBinary(data, size);
     if (!xml || !xml->hasTagName("HALCYON_STATE")) return false;
     const int version = xml->getIntAttribute("schemaVersion", 0);
-    if (version != 1 && version != 2) return false;
+    if (version != 1 && version != 2 && version != 3) return false;
     auto tree = juce::ValueTree::fromXml(*xml);
-    const int expected = getParameters().size() - (version == 1 ? 1 : 0);
+    const int expected = getParameters().size() - (version == 1 ? 2 : version == 2 ? 1 : 0);
     if (!tree.isValid() || tree.getNumChildren() != expected) return false;
     juce::StringArray seen;
     for (const auto child : tree) {
@@ -193,7 +200,7 @@ bool HalcyonProcessor::applyPresetData(const void* data, int size) {
             return false;
         const auto id = child.getProperty("id").toString();
         auto* parameter = parameters.getParameter(id);
-        if (parameter == nullptr || seen.contains(id) || (version == 1 && id == "stereo_width")) return false;
+        if (parameter == nullptr || seen.contains(id) || (version == 1 && id == "stereo_width") || (version < 3 && id == "mode")) return false;
         seen.add(id);
         const auto valueText = child.getProperty("value").toString().toStdString();
         double value = 0.0;
@@ -202,13 +209,20 @@ bool HalcyonProcessor::applyPresetData(const void* data, int size) {
         const auto range = parameter->getNormalisableRange();
         if (value < range.start || value > range.end) return false;
         if (parameter->isBoolean() && value != 0.0 && value != 1.0) return false;
+        if (id == "mode" && value != std::round(value)) return false;
     }
     if (version == 1) {
         juce::ValueTree width("PARAM");
         width.setProperty("id", "stereo_width", nullptr);
         width.setProperty("value", 100.0f, nullptr);
         tree.appendChild(width, nullptr);
-        tree.setProperty("schemaVersion", 2, nullptr);
+    }
+    if (version < 3) {
+        juce::ValueTree modeValue("PARAM");
+        modeValue.setProperty("id", "mode", nullptr);
+        modeValue.setProperty("value", 0, nullptr);
+        tree.appendChild(modeValue, nullptr);
+        tree.setProperty("schemaVersion", 3, nullptr);
     }
     parameters.replaceState(tree); // APVTS sends parameter changes to the host.
     return true;

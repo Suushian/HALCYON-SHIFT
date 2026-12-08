@@ -13,3 +13,7 @@
 ## اعتبارسنجی state میزبان
 
 از commit `2a3fec0` بازیابی state پروژه همان اعتبارسنجی کامل preset را پیش از اعمال انجام می‌دهد؛ ساخت و آزمون خودکار [Windows CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48132721625) موفق بود. پروژهٔ واقعی FL Studio و automation/recall برای این تغییر جداگانه آزموده نشده‌اند.
+
+## schema 3 — Transient Mode
+
+قالب state/preset به schema 3 ارتقا یافته و `mode` را ذخیره می‌کند. schemaهای 1 و 2 به Neutral مهاجرت می‌کنند؛ در schema 1 عرض استریو نیز 100٪ می‌شود. انتخاب خارج از بازه یا غیرصحیح رد می‌شود. آزمایش و نتیجهٔ Windows برای تغییر جدید باید بر اساس commit مربوط بررسی شود.

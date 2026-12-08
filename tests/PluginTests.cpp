@@ -46,7 +46,7 @@ int main() {
     assert(near(param(restored,"formant").getValue(),param(p,"formant").getValue()));
     // Presets round-trip all parameter values, reject bad content without
     // partially applying state, and leave project-state serialization intact.
-    set(p,"input",-6); set(p,"output",4); set(p,"mix",42); set(p,"character",17); set(p,"bypass",1);
+    set(p,"input",-6); set(p,"output",4); set(p,"mix",42); set(p,"character",17); set(p,"bypass",1); set(p,"mode",2);
     const juce::File preset = juce::File::getSpecialLocation(juce::File::tempDirectory)
                                   .getNonexistentChildFile("halcyon-preset-test", ".hspreset", false);
     assert(p.savePresetFile(preset));
@@ -58,7 +58,7 @@ int main() {
     assert(p.loadPresetFile(preset));
     for (int i=0; i<p.getParameters().size(); ++i) assert(near(expected[static_cast<size_t>(i)],p.getParameters()[i]->getValue()));
     auto tree = p.getParametersState().copyState();
-    tree.setProperty("schemaVersion",2,nullptr);
+    tree.setProperty("schemaVersion",3,nullptr);
     auto checkRejected = [&](const juce::ValueTree& invalid) {
         auto xml=invalid.createXml(); assert(xml != nullptr);
         juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary(*xml,data);
@@ -73,11 +73,12 @@ int main() {
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","invalid",nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value",1000000,nullptr); checkRejected(bad); }
     { auto bad=tree.createCopy(); bad.getChild(0).setProperty("value","nan",nullptr); checkRejected(bad); }
+    { auto bad=tree.createCopy(); for (auto child : bad) if (child.getProperty("id").toString()=="mode") child.setProperty("value",0.5,nullptr); checkRejected(bad); }
     // Version 1 presets and project states predate stereo width and must
     // restore its neutral default, not whatever the current instance uses.
     auto legacy=tree.createCopy();
     for (int i=legacy.getNumChildren()-1;i>=0;--i)
-        if (legacy.getChild(i).getProperty("id").toString()=="stereo_width") legacy.removeChild(i,nullptr);
+        if (legacy.getChild(i).getProperty("id").toString()=="stereo_width" || legacy.getChild(i).getProperty("id").toString()=="mode") legacy.removeChild(i,nullptr);
     legacy.setProperty("schemaVersion",1,nullptr);
     juce::MemoryBlock legacyData;
     auto legacyXml=legacy.createXml(); assert(legacyXml != nullptr);
@@ -85,9 +86,21 @@ int main() {
     set(p,"stereo_width",0);
     assert(p.applyPresetData(legacyData.getData(),int(legacyData.getSize())));
     assert(near(param(p,"stereo_width").getValue(),0.5f));
-    set(p,"stereo_width",0);
+    assert(near(param(p,"mode").getValue(),0.0f));
+    set(p,"stereo_width",0); set(p,"mode",2);
     p.setStateInformation(legacyData.getData(),int(legacyData.getSize()));
     assert(near(param(p,"stereo_width").getValue(),0.5f));
+    assert(near(param(p,"mode").getValue(),0.0f));
+    auto v2=tree.createCopy();
+    for(int i=v2.getNumChildren()-1;i>=0;--i)
+        if(v2.getChild(i).getProperty("id").toString()=="mode") v2.removeChild(i,nullptr);
+    v2.setProperty("schemaVersion",2,nullptr);
+    juce::MemoryBlock v2data; auto v2xml=v2.createXml(); assert(v2xml != nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*v2xml,v2data);
+    set(p,"mode",2); assert(p.applyPresetData(v2data.getData(),int(v2data.getSize())));
+    assert(near(param(p,"mode").getValue(),0.0f));
+    set(p,"mode",2); p.setStateInformation(v2data.getData(),int(v2data.getSize()));
+    assert(near(param(p,"mode").getValue(),0.0f));
     assert(!p.applyPresetData(nullptr,0));
     p.setStateInformation(nullptr,0);
     assert(!p.loadPresetFile(preset.getSiblingFile("does-not-exist.hspreset")));
@@ -121,6 +134,29 @@ int main() {
     assert(crossings>100);
     const double hz=double(crossings-1)*48000/double(last-first);
     assert(std::abs(1200*std::log2(hz/(220*std::pow(2.0,3.0/12))))<5.0);
+    // The three wet transient modes are functional and stable; all run on
+    // the same pitch engine, without claiming transient reconstruction.
+    std::vector<float> modes[3];
+    constexpr int modeLength=48000;
+    for(int mode=0;mode<3;++mode) {
+        set(p,"mode",float(mode)); p.prepareToPlay(48000,128);
+        modes[mode].reserve(modeLength);
+        for(int pos=0;pos<modeLength;) {
+            const int n=std::min(137,modeLength-pos); juce::AudioBuffer<float> b(2,n);
+            for(int i=0;i<n;++i) {
+                const int phase=(pos+i)%4800;
+                const float sample=phase<700 ? float(.3*std::sin(2*3.141592653589793*220*(pos+i)/48000)) : 0.f;
+                b.setSample(0,i,sample); b.setSample(1,i,sample*.5f);
+            }
+            p.processBlock(b,midi);
+            for(int i=0;i<n;++i){assert(std::isfinite(b.getSample(0,i)));modes[mode].push_back(b.getSample(0,i));}
+            pos+=n;
+        }
+    }
+    double softDiff=0,punchDiff=0;
+    for(int i=0;i<modeLength;++i) { softDiff=std::max(softDiff,std::abs(double(modes[0][i]-modes[1][i]))); punchDiff=std::max(punchDiff,std::abs(double(modes[0][i]-modes[2][i]))); }
+    assert(softDiff>1e-5 && punchDiff>1e-5);
+    set(p,"mode",0);
     // Wet 0% width produces a mono stereo output without affecting dry mix.
     set(p,"stereo_width",0); set(p,"pitch",0); set(p,"mix",100);
     p.prepareToPlay(48000,128);

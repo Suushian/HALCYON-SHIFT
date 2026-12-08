@@ -17,6 +17,10 @@ if(BUILD_TESTING)
   target_include_directories(stereo_width_tests PRIVATE src)
   target_compile_features(stereo_width_tests PRIVATE cxx_std_17)
   add_test(NAME stereo_width COMMAND stereo_width_tests)
+  add_executable(transient_mode_tests tests/TransientModeTests.cpp)
+  target_include_directories(transient_mode_tests PRIVATE src)
+  target_compile_features(transient_mode_tests PRIVATE cxx_std_17)
+  add_test(NAME transient_mode COMMAND transient_mode_tests)
 endif()
 
 # Experimental Rubber Band adapter and optional offline comparison tools.

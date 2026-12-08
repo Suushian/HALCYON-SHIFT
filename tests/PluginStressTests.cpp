@@ -53,6 +53,7 @@ int main() {
             set(p,"mix",float(step%3)*50.f);
             set(p,"character",float(step%3)*50.f);
             set(p,"stereo_width",float(step%3)*100.f);
+            set(p,"mode",float(step%3));
             set(p,"formant",float(step%2));
             set(p,"bypass",float((step/16)%2));
             juce::AudioBuffer<float> buffer(channels,count);
