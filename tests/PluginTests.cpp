@@ -298,7 +298,7 @@ int main() {
     auto find = [&](const char* id) { auto* c=editor->findChildWithID(id); assert(c); return c; };
     for (const char* id : {"pitch", "pitch_value", "fine", "mix", "character", "formant",
                            "stereo_width", "mode", "bypass", "stereo_link", "input", "output",
-                           "preset_load", "preset_save", "advanced"}) (void)find(id);
+                           "preset_load", "preset_save", "advanced", "waveform"}) (void)find(id);
     auto* advancedButton=dynamic_cast<juce::TextButton*>(find("advanced")); assert(advancedButton);
     assert(!find("input")->isVisible() && !find("output")->isVisible() && !find("stereo_link")->isVisible());
     assert(find("pitch")->isVisible() && find("pitch_value")->isVisible());
@@ -411,6 +411,43 @@ int main() {
                 assert(!(c.getRed()>150 && c.getGreen()>85 && c.getRed()>c.getGreen()*1.15f && c.getBlue()<c.getGreen()*.8f));
             }
         for(auto* id:ids)find(id)->setVisible(true);
+    }
+    // Feed actual bypass output, including anti-phase stereo, through the
+    // processor into the display. Compare the final published envelope with
+    // the samples that the host actually receives.
+    {
+        auto* display=dynamic_cast<WaveformDisplay*>(find("waveform"));assert(display);
+        set(p,"pitch",0);set(p,"fine",0);set(p,"mix",0);set(p,"bypass",1);
+        p.releaseResources();p.prepareToPlay(48000,128);
+        constexpr int n=24000;juce::AudioBuffer<float> signal(2,n);
+        for(int i=0;i<n;++i) {
+            const float envelope=.12f+.45f*float(i%4000)/4000.f;
+            const float sample=envelope*std::sin(float(i)*.11f);
+            signal.setSample(0,i,sample);signal.setSample(1,i,-sample);
+        }
+        p.processBlock(signal,midi);
+        float lo=0,hi=0;
+        for(int i=n-300;i<n;++i)for(int ch=0;ch<2;++ch) {
+            const float x=juce::jlimit(-1.f,1.f,signal.getSample(ch,i));
+            lo=std::min(lo,x);hi=std::max(hi,x);
+        }
+        halcyon::ui::WaveformHistory::Snapshot history{};
+        assert(p.getWaveformHistory().read(history)>0);
+        assert(std::abs(history.back().minimum-lo)<.0001f && std::abs(history.back().maximum-hi)<.0001f);
+        assert(lo<-.1f && hi>.1f);
+        display->refresh(1000);assert(display->isLive());
+        juce::Image live(juce::Image::ARGB,242,68,true,juce::SoftwareImageType());
+        {juce::Graphics g(live);display->paint(g);}
+        display->refresh(1801);assert(!display->isLive());
+        juce::Image idle(juce::Image::ARGB,242,68,true,juce::SoftwareImageType());
+        {juce::Graphics g(idle);display->paint(g);}
+        int changed=0;
+        for(int y=22;y<60;++y)for(int x=10;x<232;++x)
+            if(live.getPixelAt(x,y)!=idle.getPixelAt(x,y)) ++changed;
+        assert(changed>100); // the waveform is drawn, not only its label
+        juce::AudioBuffer<float> next(2,300);
+        for(int i=0;i<300;++i){next.setSample(0,i,.3f*std::sin(float(i)*.1f));next.setSample(1,i,-next.getSample(0,i));}
+        p.processBlock(next,midi);display->refresh(1900);assert(display->isLive());
     }
     // Render to an offscreen image to exercise the embedded assets and the
     // full look-and-feel, without requiring a host window or desktop capture.

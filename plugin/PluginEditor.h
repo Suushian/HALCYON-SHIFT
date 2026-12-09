@@ -44,6 +44,23 @@ private:
     juce::Image largeKnob, smallKnob;
 };
 
+// Output-history oscilloscope; message-thread only. Audio data comes from a
+// bounded, lock-free history owned by the processor, never from host files.
+class WaveformDisplay final : public juce::Component, private juce::Timer {
+public:
+    explicit WaveformDisplay(const halcyon::ui::WaveformHistory& source);
+    void paint(juce::Graphics&) override;
+    void refresh(double nowMs);
+    bool isLive() const noexcept { return live; }
+private:
+    void timerCallback() override;
+    const halcyon::ui::WaveformHistory& source;
+    halcyon::ui::WaveformHistory::Snapshot points{};
+    std::uint64_t sequence=0, cutoffSequence=0;
+    double lastDataMs=0;
+    bool live=false;
+};
+
 class HalcyonEditor final : public juce::AudioProcessorEditor, private juce::Timer {
 public:
     explicit HalcyonEditor(HalcyonProcessor&);
@@ -59,6 +76,7 @@ private:
     void repaintDesign(int x, int y, int width, int height);
     HalcyonProcessor& processor;
     HalcyonLook look;
+    WaveformDisplay waveform;
     juce::Image panel;
     AnimatedSlider pitch, fine, mix, character, input, output, stereo;
     juce::ComboBox mode;

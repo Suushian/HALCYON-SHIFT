@@ -138,7 +138,85 @@ void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, boo
     g.fillEllipse(cx-radius,cy-radius,radius*2,radius*2);
 }
 
-HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), processor(p) {
+WaveformDisplay::WaveformDisplay(const halcyon::ui::WaveformHistory& history) : source(history) {
+    setComponentID("waveform");
+    setTitle("Live output waveform");
+    setInterceptsMouseClicks(false, false);
+    startTimerHz(30);
+}
+void WaveformDisplay::timerCallback() {
+    if (isShowing()) refresh(juce::Time::getMillisecondCounterHiRes());
+}
+void WaveformDisplay::refresh(double nowMs) {
+    halcyon::ui::WaveformHistory::Snapshot next{};
+    const auto current=source.read(next);
+    if (current!=sequence) {
+        sequence=current; points=next; lastDataMs=nowMs; live=true;
+        // Do not join old audio across a host stop/suspended callback gap.
+        if (cutoffSequence!=0) {
+            const auto fresh=std::min<std::uint64_t>(current-cutoffSequence,points.size());
+            std::fill(points.begin(),points.end()-static_cast<std::ptrdiff_t>(fresh),halcyon::ui::WaveformHistory::Point{});
+            if (fresh==points.size()) cutoffSequence=0;
+        }
+        repaint();
+    } else if (live && nowMs-lastDataMs>800.0) {
+        cutoffSequence=sequence;points.fill({});live=false;repaint();
+    }
+}
+void WaveformDisplay::paint(juce::Graphics& g) {
+    const auto bounds=getLocalBounds().toFloat().reduced(.5f);
+    g.setColour(juce::Colour(0xff080909));g.fillRoundedRectangle(bounds,4.f);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff191713),0,0,
+                                          juce::Colour(0xff0b0b0a),0,bounds.getBottom(),false));
+    g.fillRoundedRectangle(bounds.reduced(1.f),3.f);
+    g.setColour(juce::Colour(0xff69553a));g.drawRoundedRectangle(bounds,4.f,1.f);
+    g.setColour(juce::Colour(0xff9f896b).withAlpha(.28f));
+    g.drawHorizontalLine(2,7.f,bounds.getRight()-7.f);
+    const auto graph=juce::Rectangle<float>(9.f,20.f,float(getWidth())-18.f,float(getHeight())-27.f);
+    {
+        juce::Graphics::ScopedSaveState clip(g);
+        g.reduceClipRegion(graph.toNearestInt());
+        g.setColour(juce::Colour(0xffb8935f).withAlpha(.07f));
+        for (int i=0;i<=8;++i) {
+            const float x=graph.getX()+graph.getWidth()*float(i)/8.f;
+            g.drawVerticalLine(juce::roundToInt(x),graph.getY(),graph.getBottom());
+        }
+        for (int i=0;i<=4;++i) {
+            const float y=graph.getY()+graph.getHeight()*float(i)/4.f;
+            g.drawHorizontalLine(juce::roundToInt(y),graph.getX(),graph.getRight());
+        }
+        const float mid=graph.getCentreY(), range=graph.getHeight()*.46f;
+        g.setColour(juce::Colour(0xffd5a56c).withAlpha(.16f));
+        g.drawHorizontalLine(juce::roundToInt(mid),graph.getX(),graph.getRight());
+        juce::Path glow, waveformPath;
+        for (std::size_t i=0;i<points.size();++i) {
+            const float x=graph.getX()+graph.getWidth()*float(i)/float(points.size()-1);
+            const float top=mid-points[i].maximum*range, bottom=mid-points[i].minimum*range;
+            if (bottom-top<.25f) continue;
+            glow.startNewSubPath(x,top);glow.lineTo(x,bottom);
+            waveformPath.startNewSubPath(x,top);waveformPath.lineTo(x,bottom);
+        }
+        g.setColour(juce::Colour(0xffffb657).withAlpha(.18f));
+        g.strokePath(glow,juce::PathStrokeType(3.f));
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xffffdf9b),0,graph.getY(),
+                                              juce::Colour(0xffd99642),0,graph.getBottom(),false));
+        g.strokePath(waveformPath,juce::PathStrokeType(.85f));
+        if (live) {
+            g.setColour(juce::Colour(0xffffcf82).withAlpha(.50f));
+            g.drawVerticalLine(juce::roundToInt(graph.getRight()-1),graph.getY(),graph.getBottom());
+        }
+    }
+    g.setFont(juce::Font(7.3f));
+    g.setColour(juce::Colour(0xffd3bd9e).withAlpha(.8f));
+    g.drawText("OUTPUT  /  WAVEFORM",10,6,130,11,juce::Justification::centredLeft,false);
+    g.setColour(live ? juce::Colour(0xffffc875) : juce::Colour(0xff756f65));
+    g.fillEllipse(float(getWidth())-51.f,9.f,4.f,4.f);
+    g.setFont(juce::Font(7.f));
+    g.drawText(live ? "LIVE" : "IDLE",getWidth()-44,6,34,11,juce::Justification::centredLeft,false);
+}
+
+HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), processor(p), waveform(p.getWaveformHistory()) {
+    addAndMakeVisible(waveform);
     panel=juce::ImageCache::getFromMemory(BinaryData::reference_panel_jpg,BinaryData::reference_panel_jpgSize);
     setLookAndFeel(&look);
     pitch.setComponentID("pitch"); mix.setComponentID("mix"); character.setComponentID("character");
@@ -231,15 +309,16 @@ void HalcyonEditor::resized() {
     mode.setBounds(94,540,145,28);
     fine.setBounds(344,524,70,78);stereo.setBounds(489,524,70,78);
     bypass.setBounds(696,535,78,39);
+    waveform.setBounds(329,398,242,68);
     input.setBounds(318,131,90,105);output.setBounds(490,131,90,105);
     stereoLink.setBounds(333,264,235,32);
     presetStatus.setBounds(337,23,182,24);
     loadPreset.setBounds(537,23,61,25);savePreset.setBounds(604,23,61,25);advanced.setBounds(671,23,94,25);
     // Transform in parent coordinates so paint and hit-testing share the same
     // design-space geometry, while retaining readable 85% sizing.
-    const std::array<juce::Component*,16> controls{{&pitch, &pitchValue, &mix, &character,
+    const std::array<juce::Component*,17> controls{{&pitch, &pitchValue, &mix, &character,
                             &formant, &mode, &fine, &stereo, &bypass, &input, &output,
-                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced}};
+                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced, &waveform}};
     for (auto* component : controls)
         component->setTransform(juce::AffineTransform::scale(designScale));
 }
@@ -265,11 +344,6 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     // The embedded panel has its decorative header controls removed with a
     // feathered reconstruction; real buttons sit directly on its texture.
     drawMeter(g,138,132,inMeter);drawMeter(g,173,132,outMeter);
-    // A quiet centre plate replaces the scrolling history display.
-    g.setColour(juce::Colour(0xff100e0a));g.fillRoundedRectangle(329.f,398.f,242.f,68.f,4.f);
-    g.setColour(juce::Colour(0xff796343));g.drawRoundedRectangle(329.f,398.f,242.f,68.f,4.f,1.f);
-    text(g,"HALCYON SHIFT",{335,408,230,20},13.f,cream.withAlpha(.72f));
-    text(g,"PITCH PROCESSOR",{335,432,230,16},9.f,cream.withAlpha(.46f));
     text(g,juce::String(mix.getValue(),1)+"%",{700,287,68,14},10.f,amber.withAlpha(.8f));
     text(g,juce::String(character.getValue(),1)+"%",{700,470,68,14},10.f,amber.withAlpha(.8f));
     // The reference's bottom controls are decorative. Rebuild this plate with

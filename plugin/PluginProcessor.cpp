@@ -55,6 +55,7 @@ bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
 }
 void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     if (!std::isfinite(sampleRate) || sampleRate <= 0.0) sampleRate = 48000.0;
+    waveform.prepare(sampleRate);
     resetRequested.store(false, std::memory_order_release);
     inputGain.reset(sampleRate, 0.01);
     outputGain.reset(sampleRate, 0.01);
@@ -156,13 +157,16 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
             }
             if (channels > 0) transientMode.process(wetFrame[0], wetFrame[1], channels);
             if (channels == 2) halcyon::applyStereoWidth(wetFrame[0], wetFrame[1], width);
+            float waveformFrame[2]{};
             for (int ch=0; ch<channels; ++ch) {
                 const float raw = rawDelay[ch][read], dry = trimDelay[ch][read];
                 const float processed = (dry*(1.0f-blend)+wetFrame[ch]*blend)*outGain;
                 const float sample = finiteOr(processed*(1.0f-dryBypass)+raw*dryBypass,0.0f);
                 outPeak = std::max(outPeak, std::abs(sample));
                 buffer.setSample(ch,start+i,sample);
+                waveformFrame[ch] = sample;
             }
+            waveform.push(waveformFrame[0], waveformFrame[1], channels);
             delayWrite = read;
         }
     }

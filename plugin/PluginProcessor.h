@@ -4,6 +4,7 @@
 #include "dsp/StereoLinkPitch.h"
 #include "dsp/TransientMode.h"
 #include "dsp/Character.h"
+#include "ui/WaveformHistory.h"
 #include <array>
 #include <vector>
 
@@ -42,6 +43,7 @@ public:
     juce::AudioProcessorValueTreeState& getParametersState() noexcept { return parameters; }
     unsigned getEngineDiagnosticCount() const noexcept { return pitchEngine.diagnosticCount(); }
     float takeInputPeak() noexcept { return inputPeak.exchange(0.0f, std::memory_order_relaxed); }
+    const halcyon::ui::WaveformHistory& getWaveformHistory() const noexcept { return waveform; }
     float takeOutputPeak() noexcept { return outputPeak.exchange(0.0f, std::memory_order_relaxed); }
 
 private:
@@ -67,6 +69,7 @@ private:
     std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};
     std::array<std::vector<float>, 2> rawDelay, trimDelay;
     int delayWrite = 0, delayLength = 0;
+    halcyon::ui::WaveformHistory waveform;
     std::atomic<float> inputPeak{0.0f}, outputPeak{0.0f};
     std::atomic<bool> resetRequested{false};
     std::atomic<double> tailSeconds{0.5};
