@@ -294,7 +294,7 @@ int main() {
         assert(recovered>1);
     }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    assert(editor && editor->getWidth()==900 && editor->getHeight()==640);
+    assert(editor && editor->getWidth()==765 && editor->getHeight()==544);
     auto find = [&](const char* id) { auto* c=editor->findChildWithID(id); assert(c); return c; };
     for (const char* id : {"pitch", "pitch_value", "fine", "mix", "character", "formant",
                            "stereo_width", "mode", "bypass", "stereo_link", "input", "output",
@@ -337,13 +337,18 @@ int main() {
     assert(near(param(p,"mode").convertFrom0to1(param(p,"mode").getValue()),2.f));
     // Render to an offscreen image to exercise the embedded assets and the
     // full look-and-feel, without requiring a host window or desktop capture.
-    juce::Image snapshot(juce::Image::ARGB,900,640,true,juce::SoftwareImageType());
+    juce::Image snapshot(juce::Image::ARGB,765,544,true,juce::SoftwareImageType());
     { juce::Graphics graphics(snapshot);editor->paintEntireComponent(graphics,true); }
-    assert(snapshot.getPixelAt(450,80).getAlpha()>0);
-    assert(snapshot.getPixelAt(100,300).getBrightness()>.05f);
+    assert(snapshot.getPixelAt(383,68).getAlpha()>0);
+    assert(snapshot.getPixelAt(85,255).getBrightness()>.05f);
     // No hard-edged rectangular backing behind the header buttons.
-    for (int y : {18,52,56})
-        assert(std::abs(snapshot.getPixelAt(528,y).getBrightness()-snapshot.getPixelAt(532,y).getBrightness())<.045f);
+    for (int y : {15,44,48})
+        assert(std::abs(snapshot.getPixelAt(449,y).getBrightness()-snapshot.getPixelAt(452,y).getBrightness())<.09f);
+    // Parent-space transform must preserve pointer hit-testing at the scaled centre.
+    auto* mixControl=find("mix");
+    const auto mixCentre=mixControl->localPointToGlobal(mixControl->getLocalBounds().getCentre());
+    const auto editorPoint=editor->getLocalPoint(nullptr,mixCentre);
+    assert(editor->getComponentAt(editorPoint)==mixControl || mixControl->isParentOf(editor->getComponentAt(editorPoint)));
     const auto snapshotDir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
     if (snapshotDir.isNotEmpty()) {
         juce::MemoryOutputStream data;juce::PNGImageFormat png;

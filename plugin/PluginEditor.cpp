@@ -5,6 +5,7 @@
 namespace {
 const auto amber = juce::Colour(0xffffc16b);
 const auto cream = juce::Colour(0xffe3d4c3);
+constexpr float designScale = 0.85f;
 const auto black = juce::Colour(0xff111111);
 void setupKnob(juce::Slider& s, double reset, const juce::String& suffix, const juce::String& tip, bool textBox) {
     s.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
@@ -184,8 +185,8 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     };
     addAndMakeVisible(pitchValue);
     pitch.onValueChange=[this]{updatePitchText();};
-    mix.onValueChange=[this]{repaint(700,287,68,16);};
-    character.onValueChange=[this]{repaint(700,470,68,16);};
+    mix.onValueChange=[this]{repaintDesign(700,287,68,16);};
+    character.onValueChange=[this]{repaintDesign(700,470,68,16);};
     auto& state=processor.getParametersState();
     pitchAttach=std::make_unique<SliderAttach>(state,"pitch",pitch);
     fineAttach=std::make_unique<SliderAttach>(state,"fine",fine);
@@ -200,7 +201,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     modeAttach=std::make_unique<ComboAttach>(state,"mode",mode);
     for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) slider->synchronise();
     for(auto* toggle:{&formant,&bypass,&stereoLink}) toggle->synchronise();
-    updatePitchText();setAdvanced(false);setSize(900,640);
+    updatePitchText();setAdvanced(false);setSize(765,544);
     lastFrameMs=juce::Time::getMillisecondCounterHiRes();startTimerHz(60);
 }
 HalcyonEditor::~HalcyonEditor() { stopTimer();setLookAndFeel(nullptr); }
@@ -228,6 +229,13 @@ void HalcyonEditor::resized() {
     stereoLink.setBounds(333,264,235,32);
     presetStatus.setBounds(337,23,182,24);
     loadPreset.setBounds(537,23,61,25);savePreset.setBounds(604,23,61,25);advanced.setBounds(671,23,94,25);
+    // Transform in parent coordinates so paint and hit-testing share the same
+    // design-space geometry, while retaining readable 85% sizing.
+    const std::array<juce::Component*,16> controls{{&pitch, &pitchValue, &mix, &character,
+                            &formant, &mode, &fine, &stereo, &bypass, &input, &output,
+                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced}};
+    for (auto* component : controls)
+        component->setTransform(juce::AffineTransform::scale(designScale));
 }
 void HalcyonEditor::drawMeter(juce::Graphics& g,int x,int y,float level) {
     g.setColour(juce::Colour(0xff12100d));g.fillRoundedRectangle(float(x),float(y),16.f,132.f,3.f);
@@ -240,30 +248,22 @@ void HalcyonEditor::drawMeter(juce::Graphics& g,int x,int y,float level) {
         g.fillRoundedRectangle(float(x+3),float(y+121-i*10),10.f,7.f,1.4f);
     }
 }
-void HalcyonEditor::drawOutputHistory(juce::Graphics& g) {
-    const juce::Rectangle<float> area(329,398,242,68);
-    g.setColour(juce::Colour(0xff100e0a));g.fillRoundedRectangle(area,4);
-    g.setColour(juce::Colour(0xff796343));g.drawRoundedRectangle(area,4,1);
-    g.saveState();g.reduceClipRegion(area.reduced(5).toNearestInt());
-    for(int x=335;x<568;x+=5){g.setColour(amber.withAlpha(.055f));g.drawVerticalLine(x,405.f,459.f);}
-    for(int y=406;y<462;y+=5){g.setColour(amber.withAlpha(.055f));g.drawHorizontalLine(y,335.f,565.f);}
-    const float mid=435.f;
-    g.setColour(amber.withAlpha(.88f));
-    for(size_t i=0;i<outputHistory.size();++i) {
-        const float level=outputHistory[(historyIndex+i)%outputHistory.size()];
-        const float half=juce::jlimit(0.f,24.f,24.f*std::sqrt(juce::jlimit(0.f,1.f,level)));
-        const float x=336.f+float(i)*2.05f;
-        g.drawVerticalLine(int(x),mid-half,mid+half);
-    }
-    g.restoreState();text(g,"OUTPUT  /  PEAK HISTORY",{335,400,120,12},8.f,cream.withAlpha(.55f));
+void HalcyonEditor::repaintDesign(int x, int y, int width, int height) {
+    repaint(juce::Rectangle<float>(float(x),float(y),float(width),float(height))
+                .transformedBy(juce::AffineTransform::scale(designScale)).getSmallestIntegerContainer());
 }
 void HalcyonEditor::paint(juce::Graphics& g) {
     g.fillAll(black);
     if(panel.isValid()) g.drawImage(panel,getLocalBounds().toFloat(),juce::RectanglePlacement::stretchToFit);
+    g.addTransform(juce::AffineTransform::scale(designScale));
     // The embedded panel has its decorative header controls removed with a
     // feathered reconstruction; real buttons sit directly on its texture.
     drawMeter(g,138,132,inMeter);drawMeter(g,173,132,outMeter);
-    drawOutputHistory(g);
+    // A quiet centre plate replaces the scrolling history display.
+    g.setColour(juce::Colour(0xff100e0a));g.fillRoundedRectangle(329.f,398.f,242.f,68.f,4.f);
+    g.setColour(juce::Colour(0xff796343));g.drawRoundedRectangle(329.f,398.f,242.f,68.f,4.f,1.f);
+    text(g,"HALCYON SHIFT",{335,408,230,20},13.f,cream.withAlpha(.72f));
+    text(g,"PITCH PROCESSOR",{335,432,230,16},9.f,cream.withAlpha(.46f));
     text(g,juce::String(mix.getValue(),1)+"%",{700,287,68,14},10.f,amber.withAlpha(.8f));
     text(g,juce::String(character.getValue(),1)+"%",{700,470,68,14},10.f,amber.withAlpha(.8f));
     // The reference's bottom controls are decorative. Rebuild this plate with
@@ -310,7 +310,7 @@ void HalcyonEditor::timerCallback() {
     if (advancedOpen && advancedFade.advance(1.f,seconds,.075)) {
         const float alpha=advancedFade.value();
         input.setAlpha(alpha);output.setAlpha(alpha);stereoLink.setAlpha(alpha);
-        repaint(285,71,330,254);
+        repaintDesign(285,71,330,254);
     }
     const float decay=float(std::exp(-seconds/.205));
     const float oldIn=inMeter, oldOut=outMeter;
@@ -319,16 +319,12 @@ void HalcyonEditor::timerCallback() {
     outMeter=std::max(peak,outMeter*decay);
     if(inMeter<1.e-6f) inMeter=0;
     if(outMeter<1.e-6f) outMeter=0;
-    const bool expired=outputHistory[historyIndex]>1.e-6f;
-    const bool incoming=peak>1.e-6f;
-    historyActive+=int(incoming)-int(expired);
-    const bool historyMoving=historyActive>0 || expired;
-    outputHistory[historyIndex]=peak;historyIndex=(historyIndex+1)%outputHistory.size();
     const auto warnings=processor.getEngineDiagnosticCount();
-    if (warnings!=engineWarnings) { engineWarnings=warnings;repaint(295,51,180,16); }
-    if (oldIn!=inMeter || oldOut!=outMeter) repaint(137,132,55,133);
-    if (historyMoving) repaint(328,397,244,70);
-    repaint(126,471,80,17);repaint(696,577,78,17);
+    if (warnings!=engineWarnings) { engineWarnings=warnings;repaintDesign(295,51,180,16); }
+    if (oldIn!=inMeter || oldOut!=outMeter) repaintDesign(137,132,55,133);
+    const bool formantState=formant.getToggleState(), bypassState=bypass.getToggleState();
+    if (formantState!=lastFormantState) { lastFormantState=formantState; repaintDesign(126,471,80,17); }
+    if (bypassState!=lastBypassState) { lastBypassState=bypassState; repaintDesign(696,577,78,17); }
 }
 void HalcyonEditor::choosePreset(bool save) {
     if (presetDialogOpen) return;

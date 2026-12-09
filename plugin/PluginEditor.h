@@ -56,7 +56,7 @@ private:
     void setAdvanced(bool show);
     void updatePitchText();
     void drawMeter(juce::Graphics&, int x, int y, float level);
-    void drawOutputHistory(juce::Graphics&);
+    void repaintDesign(int x, int y, int width, int height);
     HalcyonProcessor& processor;
     HalcyonLook look;
     juce::Image panel;
@@ -74,11 +74,9 @@ private:
     std::unique_ptr<ButtonAttach> formantAttach, bypassAttach, stereoLinkAttach;
     std::unique_ptr<ComboAttach> modeAttach;
     juce::TooltipWindow tooltips{this, 600};
-    std::array<float, 112> outputHistory{};
-    size_t historyIndex = 0;
-    int historyActive = 0;
     float inMeter = 0.0f, outMeter = 0.0f;
     unsigned engineWarnings = 0;
+    bool lastFormantState = false, lastBypassState = false;
     double lastFrameMs = 0;
     halcyon::ui::Motion advancedFade;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonEditor)
