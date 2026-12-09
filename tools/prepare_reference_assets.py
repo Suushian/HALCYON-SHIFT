@@ -4,7 +4,7 @@ Requires Pillow. Purely visual; no embedded controls or parameter behaviour.
 Run from the repository root. The original reference remains unmodified.
 """
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 root = Path(__file__).resolve().parents[1]
 source = Image.open(root / "visual-reference/vintage-shifter-concept-01.png")
@@ -30,11 +30,44 @@ for y in range(15, 59):
         pixels[x, y] = tuple(round(original[c] * (1-strength) + target[c] * strength) for c in range(3))
 out = root / "plugin/assets"
 out.mkdir(parents=True, exist_ok=True)
-panel.save(out / "reference_panel.jpg", quality=94, subsampling=0, optimize=True)
-for name, cx, cy, radius in (("large_knob", 450, 222, 97), ("small_knob", 166, 389, 47)):
+# Extract only the physical knob faces from the untouched reference, *before*
+# removing the painted controls. The outer reference ticks and their fixed
+# yellow indicators must not rotate with the live controls.
+for name, cx, cy, radius in (("large_knob", 450, 222, 70), ("small_knob", 166, 389, 41)):
     size = 2 * radius
     image = panel.crop((cx-radius, cy-radius, cx+radius, cy+radius)).convert("RGBA")
     mask = Image.new("L", (size*4, size*4), 0)
     ImageDraw.Draw(mask).ellipse((2, 2, size*4-3, size*4-3), fill=255)
     image.putalpha(mask.resize((size, size), Image.Resampling.LANCZOS))
     image.save(out / (name + ".png"), optimize=True)
+
+# The original artwork also contains fake controls beneath the live ones.
+# They become visible when a live component is repainted or rotated and look
+# like second pointers. Remove each complete control and its static scale;
+# the editor draws the real scale, indicator and hover separately.
+for cx, cy, rx, ry, left_x, right_x in (
+        (450, 222, 122, 120, 321, 579),  # pitch
+        (734, 205, 64, 63, 662, 806),     # mix
+        (734, 389, 65, 64, 662, 806),     # character
+        (166, 389, 64, 64, 94, 238)):    # formant
+    replacement = panel.copy()
+    src = panel.load()
+    dst = replacement.load()
+    for y in range(cy-ry-4, cy+ry+5):
+        # Near the sloped pitch-plate border, fixed outside columns are in a
+        # different (lighter) panel. Move the sampling positions inward.
+        blend = min(1.0, max(0.0, (y-285)/15)) if cx == 450 else 0.0
+        lx = round(left_x*(1-blend)+350*blend)
+        rx_sample = round(right_x*(1-blend)+550*blend)
+        left, right = src[lx, y], src[rx_sample, y]
+        for x in range(cx-rx-4, cx+rx+5):
+            t = max(0.0, min(1.0, (x-lx)/(rx_sample-lx)))
+            dst[x, y] = tuple(round(left[c]*(1-t)+right[c]*t) for c in range(3))
+    mask = Image.new("L", panel.size, 0)
+    ImageDraw.Draw(mask).ellipse((cx-rx, cy-ry, cx+rx, cy+ry), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(2))
+    panel = Image.composite(replacement, panel, mask)
+# Remove the reference's baked-in +3 st value. The live label owns this area.
+ImageDraw.Draw(panel).rounded_rectangle((395, 327, 505, 372), radius=5,
+                                         fill=(16, 14, 11), outline=(75, 57, 40), width=1)
+panel.save(out / "reference_panel.jpg", quality=94, subsampling=0, optimize=True)

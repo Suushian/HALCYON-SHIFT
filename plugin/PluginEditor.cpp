@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
 #include <cmath>
+#include <charconv>
 
 namespace {
 const auto amber = juce::Colour(0xffffc16b);
@@ -24,20 +25,14 @@ void text(juce::Graphics& g, const juce::String& value, juce::Rectangle<int> bou
 }
 }
 void AnimatedSlider::synchronise() noexcept {
-    position.reset(float(valueToProportionOfLength(getValue())));
     hover.reset(0.f);
 }
 void AnimatedSlider::advanceAnimation(double seconds) noexcept {
-    const float destination=float(valueToProportionOfLength(getValue()));
-    const bool moving=position.advance(destination,seconds,.045);
-    const bool glowing=hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.11);
-    if (moving || glowing) repaint();
+    if (hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.11)) repaint();
 }
-void AnimatedToggle::synchronise() noexcept { state.reset(getToggleState()?1.f:0.f);hover.reset(0.f); }
+void AnimatedToggle::synchronise() noexcept { hover.reset(0.f); }
 void AnimatedToggle::advanceAnimation(double seconds) noexcept {
-    const bool moving=state.advance(getToggleState()?1.f:0.f,seconds,.07);
-    const bool glowing=hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.11);
-    if (moving || glowing) repaint();
+    if (hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.11)) repaint();
 }
 void AnimatedButton::advanceAnimation(double seconds) noexcept {
     if (hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.10)) repaint();
@@ -62,6 +57,9 @@ void HalcyonLook::drawKnob(juce::Graphics& g, juce::Rectangle<float> area, float
     if (!image.isValid()) return;
     juce::Graphics::ScopedSaveState state(g);
     g.addTransform(juce::AffineTransform::rotation(angle,area.getCentreX(),area.getCentreY()));
+    // Graphics::drawImage uses the current colour's alpha. Hover/tick paint
+    // can leave a translucent brush, which otherwise fades the whole knob.
+    g.setColour(juce::Colours::white);
     g.drawImage(image,area,juce::RectanglePlacement::stretchToFit);
 }
 void HalcyonLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h,
@@ -71,17 +69,17 @@ void HalcyonLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h
     const bool onPanel=id=="pitch" || id=="mix" || id=="character";
     const float size=juce::jmax(0.0f,float(juce::jmin(w,h))*(main ? .845f : onPanel ? .86f : .80f));
     const float cx=float(x)+w*.5f, cy=float(y)+h*.5f;
-    if (!onPanel) {
-        const float radius=size*.5f;
-        for(int i=0;i<=16;++i) {
-            const float angle=start+(end-start)*float(i)/16.f;
-            g.setColour(cream.withAlpha(i%4==0?.65f:.32f));
-            g.drawLine(cx+std::sin(angle)*(radius+3),cy-std::cos(angle)*(radius+3),
-                       cx+std::sin(angle)*(radius+7),cy-std::cos(angle)*(radius+7),1.f);
-        }
+    // The scales are real UI, not printed behind the moving control. A
+    // single stationary scale prevents reference-art indicators reappearing.
+    const float radius=size*.5f;
+    const int ticks=main ? 32 : 16;
+    for(int i=0;i<=ticks;++i) {
+        const float angle=start+(end-start)*float(i)/float(ticks);
+        g.setColour(cream.withAlpha(i%4==0?.65f:.32f));
+        g.drawLine(cx+std::sin(angle)*(radius+3),cy-std::cos(angle)*(radius+3),
+                   cx+std::sin(angle)*(radius+7),cy-std::cos(angle)*(radius+7),1.f);
     }
     if (const auto* animated=dynamic_cast<const AnimatedSlider*>(&slider)) {
-        position=animated->visualPosition();
         if (animated->hoverAmount()>0.f) {
             g.setColour(amber.withAlpha(.24f*animated->hoverAmount()));
             g.drawEllipse(cx-size*.5f-1.f,cy-size*.5f-1.f,size+2.f,size+2.f,1.5f);
@@ -107,8 +105,14 @@ void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, boo
     const float hover=animated ? animated->hoverAmount() : (over ? 1.f : 0.f);
     if(b.getComponentID()=="formant") {
         auto r=b.getLocalBounds().toFloat().reduced(3.f);
-        const float side=juce::jmin(r.getWidth(),r.getHeight());
+        const float side=juce::jmin(r.getWidth(),r.getHeight())-6.f;
         if (hover>0.f) { g.setColour(amber.withAlpha(.22f*hover));g.drawEllipse(r,1.5f); }
+        for (float angle : {-.75f,.75f}) {
+            const float radius=side*.5f;
+            g.setColour(cream.withAlpha(.6f));
+            g.drawLine(r.getCentreX()+std::sin(angle)*(radius+2),r.getCentreY()-std::cos(angle)*(radius+2),
+                       r.getCentreX()+std::sin(angle)*(radius+5),r.getCentreY()-std::cos(angle)*(radius+5),1.f);
+        }
         drawKnob(g,{r.getCentreX()-side*.5f,r.getCentreY()-side*.5f,side,side},-.75f+1.5f*state,false);
         return;
     }
@@ -176,7 +180,16 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     pitchValue.setEditable(true,true,false);pitchValue.setTooltip("Click and type a semitone value from -12 to +12.");
     pitchValue.onTextChange=[this] {
         auto v=pitchValue.getText().trim().upToFirstOccurrenceOf("st",false,true).trim();
-        if(v.isNotEmpty() && v.containsOnly("+-0123456789")) pitch.setValue(juce::jlimit(-12,12,v.getIntValue()),juce::sendNotificationSync);
+        const auto str=v.toStdString();
+        const char* first=str.data();const char* last=first+str.size();
+        if(first!=last && *first=='+') {
+            ++first;
+            if(first!=last && (*first=='+' || *first=='-')) first=last;
+        }
+        int parsed=0;
+        const auto result=std::from_chars(first,last,parsed);
+        if(first!=last && result.ec==std::errc{} && result.ptr==last)
+            pitch.setValue(juce::jlimit(-12,12,parsed),juce::sendNotificationSync);
         updatePitchText();
     };
     addAndMakeVisible(pitchValue);
@@ -208,10 +221,7 @@ void HalcyonEditor::updatePitchText() {
 void HalcyonEditor::setAdvanced(bool show) {
     advancedOpen=show;advanced.setButtonText(show?"CLOSE":"ADVANCED");
     pitch.setVisible(!show);pitchValue.setVisible(true);
-    advancedFade.reset(0.f);
     input.setVisible(show);output.setVisible(show);stereoLink.setVisible(show);
-    for(auto* c:{static_cast<juce::Component*>(&input),static_cast<juce::Component*>(&output),static_cast<juce::Component*>(&stereoLink)})
-        c->setAlpha(show?0.f:1.f);
     repaint();
 }
 void HalcyonEditor::resized() {
@@ -276,7 +286,6 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},10.f,amber);
     if(advancedOpen) {
         juce::Graphics::ScopedSaveState fadeState(g);
-        g.beginTransparencyLayer(advancedFade.value());
         const juce::Rectangle<float> box(290,75,320,246);
         g.setColour(juce::Colours::black.withAlpha(.65f));g.fillRoundedRectangle(box.translated(0,4),8);
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3c3a38),290,75,juce::Colour(0xff1a1a1a),290,321,false));
@@ -285,7 +294,6 @@ void HalcyonEditor::paint(juce::Graphics& g) {
         text(g,"ADVANCED",{314,88,272,22},14.f);
         text(g,"INPUT",{318,112,90,18},12.f);
         text(g,"OUTPUT",{490,112,90,18},12.f);
-        g.endTransparencyLayer();
     }
 }
 void HalcyonEditor::timerCallback() {
@@ -299,11 +307,6 @@ void HalcyonEditor::timerCallback() {
     for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) slider->advanceAnimation(seconds);
     for(auto* toggle:{&formant,&bypass,&stereoLink}) toggle->advanceAnimation(seconds);
     for(auto* button:{&loadPreset,&savePreset,&advanced}) button->advanceAnimation(seconds);
-    if (advancedOpen && advancedFade.advance(1.f,seconds,.075)) {
-        const float alpha=advancedFade.value();
-        input.setAlpha(alpha);output.setAlpha(alpha);stereoLink.setAlpha(alpha);
-        repaintDesign(285,71,330,254);
-    }
     const float decay=float(std::exp(-seconds/.205));
     const float oldIn=inMeter, oldOut=outMeter;
     inMeter=std::max(processor.takeInputPeak(),inMeter*decay);

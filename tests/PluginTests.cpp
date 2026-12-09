@@ -304,30 +304,76 @@ int main() {
     assert(find("pitch")->isVisible() && find("pitch_value")->isVisible());
     advancedButton->onClick();
     assert(find("input")->isVisible() && find("output")->isVisible() && find("stereo_link")->isVisible());
+    assert(find("input")->getAlpha()==1.f && find("output")->getAlpha()==1.f && find("stereo_link")->getAlpha()==1.f);
     assert(!find("pitch")->isVisible() && find("pitch_value")->isVisible());
     advancedButton->onClick();
     assert(find("pitch")->isVisible() && !find("input")->isVisible());
     auto* value=dynamic_cast<juce::Label*>(find("pitch_value"));assert(value);
     set(p,"pitch",3); assert(value->getText()=="+3 st");
     auto* animatedPitch=dynamic_cast<AnimatedSlider*>(find("pitch"));assert(animatedPitch);
-    const float before=animatedPitch->visualPosition();
     value->setText("-5 st",juce::sendNotificationSync);
     assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
     const float target=float(animatedPitch->valueToProportionOfLength(animatedPitch->getValue()));
-    assert(std::abs(before-target)>.05f);
-    assert(animatedPitch->visualPosition()==before); // no change to the host parameter is delayed
-    animatedPitch->advanceAnimation(1.0/60.0);
-    assert(std::abs(animatedPitch->visualPosition()-target)<std::abs(before-target));
-    for(int i=0;i<100;++i)animatedPitch->advanceAnimation(1.0/60.0);
-    assert(std::abs(animatedPitch->visualPosition()-target)<1.e-4f);
+    assert(std::abs(animatedPitch->visualPosition()-target)<1.e-6f); // never a delayed indicator
+    for(int i=0;i<240;++i)animatedPitch->advanceAnimation(1.0/60.0);
+    assert(std::abs(animatedPitch->visualPosition()-target)<1.e-6f);
     assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
+    // Invalid numeric entries must not silently become zero.
+    for(const char* invalid : {"++5", "+-5", "-", "9999999999999999999999999", "text"}) {
+        value->setText(invalid,juce::sendNotificationSync);
+        assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
+        assert(value->getText()=="-5 st");
+    }
+    value->setText("+7 st",juce::sendNotificationSync);
+    assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),7.f));
+    // Exercise JUCE's drag/attachment gesture path rather than only setValue.
+    {
+        struct GestureListener : juce::AudioProcessorParameter::Listener {
+            int begins=0,ends=0;
+            void parameterValueChanged(int,float) override {}
+            void parameterGestureChanged(int,bool starting) override { starting ? ++begins : ++ends; }
+        } listener;
+        auto& pitchParameter=param(p,"pitch");pitchParameter.addListener(&listener);
+        const auto source=juce::Desktop::getInstance().getMainMouseSource();
+        const auto time=juce::Time::getCurrentTime();
+        const juce::Point<float> start(80.f,100.f),end(80.f,40.f);
+        const auto event=[&](juce::Point<float> pos,bool dragging) {
+            return juce::MouseEvent(source,pos,juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+                                    0.f,0.f,0.f,0.f,0.f,animatedPitch,animatedPitch,time,start,time,1,dragging);
+        };
+        set(p,"pitch",0);
+        animatedPitch->mouseDown(event(start,false));
+        animatedPitch->mouseDrag(event(end,true));
+        const auto dragged=animatedPitch->getValue();
+        assert(dragged>0.0);
+        assert(near(float(dragged),pitchParameter.convertFrom0to1(pitchParameter.getValue())));
+        assert(std::abs(animatedPitch->visualPosition()-float(animatedPitch->valueToProportionOfLength(dragged)))<1.e-6f);
+        animatedPitch->mouseUp(event(end,true));
+        assert(listener.begins==1 && listener.ends==1);
+        for(int i=0;i<240;++i)animatedPitch->advanceAnimation(1.0/60.0);
+        assert(near(float(dragged),pitchParameter.convertFrom0to1(pitchParameter.getValue())));
+        pitchParameter.removeListener(&listener);
+    }
+    // Host changes and control changes must immediately agree, including
+    // when the editor is hidden, and must not spring back after timer ticks.
+    for(const auto& test : {std::pair<const char*,float>{"pitch",-4.f}, {"mix",38.f},
+                            {"character",74.f}, {"fine",33.f}, {"stereo_width",140.f},
+                            {"input",-4.f}, {"output",5.f}}) {
+        auto* slider=dynamic_cast<AnimatedSlider*>(find(test.first));assert(slider);
+        set(p,test.first,test.second);
+        assert(near(float(slider->getValue()),test.second));
+        assert(std::abs(slider->visualPosition()-float(slider->valueToProportionOfLength(slider->getValue())))<1.e-6f);
+        for(int i=0;i<240;++i)slider->advanceAnimation(1.0/60.0);
+        assert(near(float(slider->getValue()),test.second));
+        assert(near(param(p,test.first).convertFrom0to1(param(p,test.first).getValue()),test.second));
+        slider->setValue(slider->getMinimum(),juce::sendNotificationSync);
+        assert(near(param(p,test.first).convertFrom0to1(param(p,test.first).getValue()),float(slider->getMinimum())));
+    }
     auto* formantButton=dynamic_cast<AnimatedToggle*>(find("formant"));assert(formantButton);
     formantButton->setToggleState(false,juce::sendNotificationSync);
     assert(near(param(p,"formant").getValue(),0.f));
-    assert(formantButton->visualState()==1.f);
+    assert(formantButton->visualState()==0.f);
     formantButton->advanceAnimation(1.0/60.0);
-    assert(formantButton->visualState()>0.f && formantButton->visualState()<1.f);
-    for(int i=0;i<100;++i) formantButton->advanceAnimation(1.0/60.0);
     assert(formantButton->visualState()==0.f);
     auto* bypassButton=dynamic_cast<juce::ToggleButton*>(find("bypass"));assert(bypassButton);
     bypassButton->setToggleState(false,juce::sendNotificationSync);
@@ -335,6 +381,37 @@ int main() {
     auto* choice=dynamic_cast<juce::ComboBox*>(find("mode"));assert(choice);
     choice->setSelectedId(3,juce::sendNotificationSync);
     assert(near(param(p,"mode").convertFrom0to1(param(p,"mode").getValue()),2.f));
+    // Regression: JUCE image drawing inherits the current Graphics alpha.
+    // Translucent hover/tick colours must not make either knob face vanish.
+    {
+        HalcyonLook look;
+        for(bool large : {false,true}) for(float angle : {0.f,.7f}) {
+            juce::Image opaque(juce::Image::ARGB,120,120,true,juce::SoftwareImageType());
+            juce::Image translucent(juce::Image::ARGB,120,120,true,juce::SoftwareImageType());
+            {juce::Graphics g(opaque);g.setColour(juce::Colours::white);look.drawKnob(g,{10,10,100,100},angle,large);}
+            {juce::Graphics g(translucent);g.setColour(juce::Colours::orange.withAlpha(.01f));look.drawKnob(g,{10,10,100,100},angle,large);}
+            int lit=0;
+            for(int y=0;y<120;++y)for(int x=0;x<120;++x) {
+                const auto a=opaque.getPixelAt(x,y),b=translucent.getPixelAt(x,y);
+                assert(a.getARGB()==b.getARGB());if(a.getAlpha()>200)++lit;
+            }
+            assert(lit>1000);
+        }
+    }
+    // Hide live controls: no amber pointer may be baked into the background.
+    {
+        const char* ids[]={"pitch","mix","character","formant"};
+        for(auto* id:ids)find(id)->setVisible(false);
+        juce::Image background(juce::Image::ARGB,765,544,true,juce::SoftwareImageType());
+        {juce::Graphics g(background);editor->paintEntireComponent(g,true);}
+        for (auto area : {juce::Rectangle<int>(330,137,105,105),juce::Rectangle<int>(606,157,35,35),
+                          juce::Rectangle<int>(606,314,35,35),juce::Rectangle<int>(124,314,35,35)})
+            for(int y=area.getY();y<area.getBottom();++y)for(int x=area.getX();x<area.getRight();++x) {
+                const auto c=background.getPixelAt(x,y);
+                assert(!(c.getRed()>150 && c.getGreen()>85 && c.getRed()>c.getGreen()*1.15f && c.getBlue()<c.getGreen()*.8f));
+            }
+        for(auto* id:ids)find(id)->setVisible(true);
+    }
     // Render to an offscreen image to exercise the embedded assets and the
     // full look-and-feel, without requiring a host window or desktop capture.
     juce::Image snapshot(juce::Image::ARGB,765,544,true,juce::SoftwareImageType());

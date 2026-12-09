@@ -4,24 +4,24 @@
 #include <array>
 #include <memory>
 
-// Visual-only smoothing; the attached host parameters remain instantaneous.
+// Control values and indicators are immediate; only hover feedback animates.
 class AnimatedSlider final : public juce::Slider {
 public:
     void synchronise() noexcept;
     void advanceAnimation(double seconds) noexcept;
-    float visualPosition() const noexcept { return position.value(); }
+    float visualPosition() noexcept { return float(valueToProportionOfLength(getValue())); }
     float hoverAmount() const noexcept { return hover.value(); }
 private:
-    halcyon::ui::Motion position, hover;
+    halcyon::ui::Motion hover;
 };
 class AnimatedToggle final : public juce::ToggleButton {
 public:
     void synchronise() noexcept;
     void advanceAnimation(double seconds) noexcept;
-    float visualState() const noexcept { return state.value(); }
+    float visualState() const noexcept { return getToggleState() ? 1.f : 0.f; }
     float hoverAmount() const noexcept { return hover.value(); }
 private:
-    halcyon::ui::Motion state, hover;
+    halcyon::ui::Motion hover;
 };
 class AnimatedButton final : public juce::TextButton {
 public:
@@ -78,6 +78,5 @@ private:
     unsigned engineWarnings = 0;
     bool lastFormantState = false, lastBypassState = false;
     double lastFrameMs = 0;
-    halcyon::ui::Motion advancedFade;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonEditor)
 };
