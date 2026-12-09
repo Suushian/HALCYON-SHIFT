@@ -3,8 +3,9 @@
 #include <vector>
 
 namespace halcyon {
-// Research adapter for the MIT-licensed Signalsmith engine. Not used by the
-// plugin until realtime, stereo, formant and listening validation is complete.
+// Development adapter for the MIT-licensed Signalsmith engine. The separate
+// Precision VST3 is experimental: realtime, host and listening validation
+// remain necessary.
 class PrecisionPitch {
 public:
     PrecisionPitch();
