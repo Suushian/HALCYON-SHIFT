@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -308,11 +309,26 @@ int main() {
     assert(find("pitch")->isVisible() && !find("input")->isVisible());
     auto* value=dynamic_cast<juce::Label*>(find("pitch_value"));assert(value);
     set(p,"pitch",3); assert(value->getText()=="+3 st");
+    auto* animatedPitch=dynamic_cast<AnimatedSlider*>(find("pitch"));assert(animatedPitch);
+    const float before=animatedPitch->visualPosition();
     value->setText("-5 st",juce::sendNotificationSync);
     assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
-    auto* formantButton=dynamic_cast<juce::ToggleButton*>(find("formant"));assert(formantButton);
+    const float target=float(animatedPitch->valueToProportionOfLength(animatedPitch->getValue()));
+    assert(std::abs(before-target)>.05f);
+    assert(animatedPitch->visualPosition()==before); // no change to the host parameter is delayed
+    animatedPitch->advanceAnimation(1.0/60.0);
+    assert(std::abs(animatedPitch->visualPosition()-target)<std::abs(before-target));
+    for(int i=0;i<100;++i)animatedPitch->advanceAnimation(1.0/60.0);
+    assert(std::abs(animatedPitch->visualPosition()-target)<1.e-4f);
+    assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
+    auto* formantButton=dynamic_cast<AnimatedToggle*>(find("formant"));assert(formantButton);
     formantButton->setToggleState(false,juce::sendNotificationSync);
     assert(near(param(p,"formant").getValue(),0.f));
+    assert(formantButton->visualState()==1.f);
+    formantButton->advanceAnimation(1.0/60.0);
+    assert(formantButton->visualState()>0.f && formantButton->visualState()<1.f);
+    for(int i=0;i<100;++i) formantButton->advanceAnimation(1.0/60.0);
+    assert(formantButton->visualState()==0.f);
     auto* bypassButton=dynamic_cast<juce::ToggleButton*>(find("bypass"));assert(bypassButton);
     bypassButton->setToggleState(false,juce::sendNotificationSync);
     assert(near(param(p,"bypass").getValue(),0.f));
@@ -325,6 +341,9 @@ int main() {
     { juce::Graphics graphics(snapshot);editor->paintEntireComponent(graphics,true); }
     assert(snapshot.getPixelAt(450,80).getAlpha()>0);
     assert(snapshot.getPixelAt(100,300).getBrightness()>.05f);
+    // No hard-edged rectangular backing behind the header buttons.
+    for (int y : {18,52,56})
+        assert(std::abs(snapshot.getPixelAt(528,y).getBrightness()-snapshot.getPixelAt(532,y).getBrightness())<.045f);
     const auto snapshotDir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
     if (snapshotDir.isNotEmpty()) {
         juce::MemoryOutputStream data;juce::PNGImageFormat png;

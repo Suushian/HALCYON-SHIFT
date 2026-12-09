@@ -22,6 +22,25 @@ void text(juce::Graphics& g, const juce::String& value, juce::Rectangle<int> bou
     g.drawText(value, bounds, juce::Justification::centred, true);
 }
 }
+void AnimatedSlider::synchronise() noexcept {
+    position.reset(float(valueToProportionOfLength(getValue())));
+    hover.reset(0.f);
+}
+void AnimatedSlider::advanceAnimation(double seconds) noexcept {
+    const float destination=float(valueToProportionOfLength(getValue()));
+    const bool moving=position.advance(destination,seconds,.045);
+    const bool glowing=hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.11);
+    if (moving || glowing) repaint();
+}
+void AnimatedToggle::synchronise() noexcept { state.reset(getToggleState()?1.f:0.f);hover.reset(0.f); }
+void AnimatedToggle::advanceAnimation(double seconds) noexcept {
+    const bool moving=state.advance(getToggleState()?1.f:0.f,seconds,.07);
+    const bool glowing=hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.11);
+    if (moving || glowing) repaint();
+}
+void AnimatedButton::advanceAnimation(double seconds) noexcept {
+    if (hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.10)) repaint();
+}
 HalcyonLook::HalcyonLook() {
     largeKnob=juce::ImageCache::getFromMemory(BinaryData::large_knob_png, BinaryData::large_knob_pngSize);
     smallKnob=juce::ImageCache::getFromMemory(BinaryData::small_knob_png, BinaryData::small_knob_pngSize);
@@ -60,23 +79,36 @@ void HalcyonLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h
                        cx+std::sin(angle)*(radius+7),cy-std::cos(angle)*(radius+7),1.f);
         }
     }
+    if (const auto* animated=dynamic_cast<const AnimatedSlider*>(&slider)) {
+        position=animated->visualPosition();
+        if (animated->hoverAmount()>0.f) {
+            g.setColour(amber.withAlpha(.24f*animated->hoverAmount()));
+            g.drawEllipse(cx-size*.5f-1.f,cy-size*.5f-1.f,size+2.f,size+2.f,1.5f);
+        }
+    }
     drawKnob(g,{cx-size*.5f,cy-size*.5f,size,size},start+position*(end-start),main);
 }
 void HalcyonLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) {
     auto r=b.getLocalBounds().toFloat().reduced(.5f);
-    g.setColour(juce::Colour(down ? 0xff37302a : over ? 0xff2d2c2a : 0xff191919));
+    const auto* animated=dynamic_cast<const AnimatedButton*>(&b);
+    const float glow=animated ? animated->hoverAmount() : (over ? 1.f : 0.f);
+    g.setColour(down ? juce::Colour(0xff37302a) : juce::Colour(0xff191919).interpolatedWith(juce::Colour(0xff35312c),glow));
     g.fillRoundedRectangle(r,4.f);
-    g.setColour(juce::Colour(0xff71675d));g.drawRoundedRectangle(r,4.f,1.f);
+    g.setColour(juce::Colour(0xff71675d).interpolatedWith(amber.withAlpha(.9f),glow*.45f));g.drawRoundedRectangle(r,4.f,1.f);
 }
 void HalcyonLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, bool) {
     text(g,b.getButtonText(),b.getLocalBounds(),10.f,cream);
 }
 void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool over, bool) {
     const bool enabled=b.getToggleState();
+    const auto* animated=dynamic_cast<const AnimatedToggle*>(&b);
+    const float state=animated ? animated->visualState() : (enabled ? 1.f : 0.f);
+    const float hover=animated ? animated->hoverAmount() : (over ? 1.f : 0.f);
     if(b.getComponentID()=="formant") {
         auto r=b.getLocalBounds().toFloat().reduced(3.f);
         const float side=juce::jmin(r.getWidth(),r.getHeight());
-        drawKnob(g,{r.getCentreX()-side*.5f,r.getCentreY()-side*.5f,side,side},enabled ? .75f : -.75f,false);
+        if (hover>0.f) { g.setColour(amber.withAlpha(.22f*hover));g.drawEllipse(r,1.5f); }
+        drawKnob(g,{r.getCentreX()-side*.5f,r.getCentreY()-side*.5f,side,side},-.75f+1.5f*state,false);
         return;
     }
     auto r=b.getLocalBounds().toFloat().reduced(2.f);
@@ -84,8 +116,8 @@ void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, boo
         auto pill=r.removeFromLeft(51).withSizeKeepingCentre(49,24);
         g.setColour(juce::Colour(0xff0b0b0b));g.fillRoundedRectangle(pill,12);
         g.setColour(juce::Colour(0xff69615a));g.drawRoundedRectangle(pill,12,1);
-        const float cx=enabled?pill.getRight()-12:pill.getX()+12;
-        g.setColour(enabled?amber:juce::Colour(0xff6e6a65));g.fillEllipse(cx-7,pill.getCentreY()-7,14,14);
+        const float cx=pill.getX()+12+state*(pill.getWidth()-24);
+        g.setColour(juce::Colour(0xff6e6a65).interpolatedWith(amber,state));g.fillEllipse(cx-7,pill.getCentreY()-7,14,14);
         g.setColour(cream);g.setFont(juce::Font(12.f));
         g.drawText(enabled?"STEREO LINK  ON":"STEREO LINK  OFF",r.toNearestInt(),juce::Justification::centredLeft,true);
         return;
@@ -93,10 +125,11 @@ void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, boo
     // A literal bypass switch: illuminated right = bypass on.
     g.setColour(juce::Colour(0xff101010));g.fillRoundedRectangle(r, r.getHeight()*.5f);
     g.setColour(juce::Colour(0xff716b65));g.drawRoundedRectangle(r,r.getHeight()*.5f,1.2f);
-    const float cx=enabled?r.getRight()-r.getHeight()*.5f:r.getX()+r.getHeight()*.5f;
+    const float cx=r.getX()+r.getHeight()*.5f+state*(r.getWidth()-r.getHeight());
     const float cy=r.getCentreY(), radius=r.getHeight()*.30f;
-    if(enabled){g.setColour(amber.withAlpha(.2f));g.fillEllipse(cx-radius*1.65f,cy-radius*1.65f,radius*3.3f,radius*3.3f);}
-    g.setColour(enabled?amber:juce::Colour(over?0xffb4aaa0:0xff79716a));
+    if(state>0.f){g.setColour(amber.withAlpha(.2f*state));g.fillEllipse(cx-radius*1.65f,cy-radius*1.65f,radius*3.3f,radius*3.3f);}
+    const auto off=juce::Colour(0xff79716a).interpolatedWith(juce::Colour(0xffb4aaa0),hover);
+    g.setColour(off.interpolatedWith(amber,state));
     g.fillEllipse(cx-radius,cy-radius,radius*2,radius*2);
 }
 
@@ -165,7 +198,10 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     bypassAttach=std::make_unique<ButtonAttach>(state,"bypass",bypass);
     stereoLinkAttach=std::make_unique<ButtonAttach>(state,"stereo_link",stereoLink);
     modeAttach=std::make_unique<ComboAttach>(state,"mode",mode);
-    updatePitchText(); setAdvanced(false);setSize(900,640);startTimerHz(30);
+    for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) slider->synchronise();
+    for(auto* toggle:{&formant,&bypass,&stereoLink}) toggle->synchronise();
+    updatePitchText();setAdvanced(false);setSize(900,640);
+    lastFrameMs=juce::Time::getMillisecondCounterHiRes();startTimerHz(60);
 }
 HalcyonEditor::~HalcyonEditor() { stopTimer();setLookAndFeel(nullptr); }
 void HalcyonEditor::updatePitchText() {
@@ -175,7 +211,10 @@ void HalcyonEditor::updatePitchText() {
 void HalcyonEditor::setAdvanced(bool show) {
     advancedOpen=show;advanced.setButtonText(show?"CLOSE":"ADVANCED");
     pitch.setVisible(!show);pitchValue.setVisible(true);
+    advancedFade.reset(0.f);
     input.setVisible(show);output.setVisible(show);stereoLink.setVisible(show);
+    for(auto* c:{static_cast<juce::Component*>(&input),static_cast<juce::Component*>(&output),static_cast<juce::Component*>(&stereoLink)})
+        c->setAlpha(show?0.f:1.f);
     repaint();
 }
 void HalcyonEditor::resized() {
@@ -194,9 +233,10 @@ void HalcyonEditor::drawMeter(juce::Graphics& g,int x,int y,float level) {
     g.setColour(juce::Colour(0xff12100d));g.fillRoundedRectangle(float(x),float(y),16.f,132.f,3.f);
     g.setColour(juce::Colour(0xff55483a));g.drawRoundedRectangle(float(x),float(y),16.f,132.f,3.f,1.f);
     const float db=juce::Decibels::gainToDecibels(level,-60.f);
-    const int lit=juce::jlimit(0,12,int((db+60.f)/60.f*12.f+.5f));
+    const float lit=juce::jlimit(0.f,12.f,(db+60.f)/60.f*12.f);
     for(int i=0;i<12;++i) {
-        g.setColour(i<lit?amber:juce::Colour(0xff493727));
+        const float amount=juce::jlimit(0.f,1.f,lit-float(i));
+        g.setColour(juce::Colour(0xff493727).interpolatedWith(amber,amount));
         g.fillRoundedRectangle(float(x+3),float(y+121-i*10),10.f,7.f,1.4f);
     }
 }
@@ -220,10 +260,8 @@ void HalcyonEditor::drawOutputHistory(juce::Graphics& g) {
 void HalcyonEditor::paint(juce::Graphics& g) {
     g.fillAll(black);
     if(panel.isValid()) g.drawImage(panel,getLocalBounds().toFloat(),juce::RectanglePlacement::stretchToFit);
-    // Replace the reference's decorative preset/window controls with real
-    // preset and advanced buttons; window management remains with the host.
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff292929),535,14,juce::Colour(0xff1c1c1c),535,57,false));
-    g.fillRect(529,15,337,42);
+    // The embedded panel has its decorative header controls removed with a
+    // feathered reconstruction; real buttons sit directly on its texture.
     drawMeter(g,138,132,inMeter);drawMeter(g,173,132,outMeter);
     drawOutputHistory(g);
     text(g,juce::String(mix.getValue(),1)+"%",{700,287,68,14},10.f,amber.withAlpha(.8f));
@@ -245,6 +283,8 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},10.f,amber);
 #endif
     if(advancedOpen) {
+        juce::Graphics::ScopedSaveState fadeState(g);
+        g.beginTransparencyLayer(advancedFade.value());
         const juce::Rectangle<float> box(290,75,320,246);
         g.setColour(juce::Colours::black.withAlpha(.65f));g.fillRoundedRectangle(box.translated(0,4),8);
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3c3a38),290,75,juce::Colour(0xff1a1a1a),290,321,false));
@@ -253,16 +293,41 @@ void HalcyonEditor::paint(juce::Graphics& g) {
         text(g,"ADVANCED",{314,88,272,22},14.f);
         text(g,"INPUT",{318,112,90,18},12.f);
         text(g,"OUTPUT",{490,112,90,18},12.f);
+        g.endTransparencyLayer();
     }
 }
 void HalcyonEditor::timerCallback() {
-    inMeter=std::max(processor.takeInputPeak(),inMeter*.85f);
+    const double now=juce::Time::getMillisecondCounterHiRes();
+    // Timers are scheduled by the host UI thread; use elapsed time so a late
+    // frame does not change the perceived animation or meter decay speed.
+    const double seconds=juce::jlimit(0.0,.25,(now-lastFrameMs)*.001);
+    lastFrameMs=now;
+    // Hosts may keep an editor instance alive while its window is hidden.
+    if (!isShowing()) return;
+    for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) slider->advanceAnimation(seconds);
+    for(auto* toggle:{&formant,&bypass,&stereoLink}) toggle->advanceAnimation(seconds);
+    for(auto* button:{&loadPreset,&savePreset,&advanced}) button->advanceAnimation(seconds);
+    if (advancedOpen && advancedFade.advance(1.f,seconds,.075)) {
+        const float alpha=advancedFade.value();
+        input.setAlpha(alpha);output.setAlpha(alpha);stereoLink.setAlpha(alpha);
+        repaint(285,71,330,254);
+    }
+    const float decay=float(std::exp(-seconds/.205));
+    const float oldIn=inMeter, oldOut=outMeter;
+    inMeter=std::max(processor.takeInputPeak(),inMeter*decay);
     const float peak=processor.takeOutputPeak();
-    outMeter=std::max(peak,outMeter*.85f);
+    outMeter=std::max(peak,outMeter*decay);
+    if(inMeter<1.e-6f) inMeter=0;
+    if(outMeter<1.e-6f) outMeter=0;
+    const bool expired=outputHistory[historyIndex]>1.e-6f;
+    const bool incoming=peak>1.e-6f;
+    historyActive+=int(incoming)-int(expired);
+    const bool historyMoving=historyActive>0 || expired;
     outputHistory[historyIndex]=peak;historyIndex=(historyIndex+1)%outputHistory.size();
     const auto warnings=processor.getEngineDiagnosticCount();
     if (warnings!=engineWarnings) { engineWarnings=warnings;repaint(295,51,180,16); }
-    repaint(137,132,55,133);repaint(328,397,244,70);
+    if (oldIn!=inMeter || oldOut!=outMeter) repaint(137,132,55,133);
+    if (historyMoving) repaint(328,397,244,70);
     repaint(126,471,80,17);repaint(696,577,78,17);
 }
 void HalcyonEditor::choosePreset(bool save) {

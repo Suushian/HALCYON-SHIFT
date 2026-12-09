@@ -12,6 +12,22 @@ source = Image.open(root / "visual-reference/vintage-shifter-concept-01.png")
 scale = source.width / 1568
 box = tuple(round(v * scale) for v in (243, 150, 1325, 919))
 panel = source.crop(box).convert("RGB").resize((900, 640), Image.Resampling.LANCZOS)
+# Remove the reference's decorative preset / window controls from the
+# texture itself. Reconstruct the brushed header from clean pixels to either
+# side and feather all four edges. Real buttons are drawn separately in JUCE.
+# This avoids the hard rectangular plate that previously surrounded them.
+pixels = panel.load()
+for y in range(15, 59):
+    vertical = min(1.0, max(0.0, (y - 15) / 6), max(0.0, (58 - y) / 6))
+    left = pixels[510, y]
+    right = pixels[855, y]
+    for x in range(520, 856):
+        horizontal = min(1.0, max(0.0, (x - 520) / 15), max(0.0, (855 - x) / 12))
+        strength = vertical * horizontal
+        t = max(0.0, min(1.0, (x - 510) / 345))
+        original = pixels[x, y]
+        target = tuple(round(left[c] * (1-t) + right[c] * t) for c in range(3))
+        pixels[x, y] = tuple(round(original[c] * (1-strength) + target[c] * strength) for c in range(3))
 out = root / "plugin/assets"
 out.mkdir(parents=True, exist_ok=True)
 panel.save(out / "reference_panel.jpg", quality=94, subsampling=0, optimize=True)
