@@ -9,6 +9,12 @@ void StereoLinkPitch::prepare(int rate,int channels,float pitch,bool formant,boo
     if(rate<8000 || rate>192000 || channels<1 || channels>2) throw std::invalid_argument("unsupported sample rate or channel count");
     pitch=safePitch(pitch);
     channels_=channels; variants_=channels==1 ? 1 : 2; latency_=0;
+    if (channels==1) {
+        engines_[1].release();
+        for (auto& ring : alignment_[1]) std::vector<float>().swap(ring);
+        std::vector<float>().swap(alignment_[0][1]);
+        std::vector<float>().swap(unityDelay_[1]);
+    }
     for(int v=0;v<variants_;++v) {
         engines_[v].prepare(rate,channels,pitch,formant,false,v==0,v*256);
         latency_=std::max(latency_,engines_[v].latencySamples());

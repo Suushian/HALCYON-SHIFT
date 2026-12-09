@@ -9,6 +9,10 @@ void PrecisionStereoPitch::prepare(int rate,int channels,float pitch,bool forman
     if(rate<8000 || rate>192000 || channels<1 || channels>2) throw std::invalid_argument("unsupported sample rate or channel count");
     pitch=safePitch(pitch);
     channels_=channels;
+    if(channels==1) {
+        engines_[1].release();engines_[2].release();
+        std::vector<float>().swap(unityDelay_[1]);
+    }
     engines_[0].prepare(rate,channels,pitch,formant);
     if(channels==2) {
         engines_[1].prepare(rate,1,pitch,formant);engines_[2].prepare(rate,1,pitch,formant);

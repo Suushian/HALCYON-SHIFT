@@ -45,3 +45,17 @@ python tests/test_stn_decomposition.py
 ```
 
 [گزارش تحقیق، نتایج و موانع اتصال](../reports/soundshifter-research-stn.md) را ببینید. نمونه‌های وکال، ساز، درام و موسیقی واقعی برای مقایسهٔ شنیداری لازم‌اند.
+
+
+### آزمون شنیداری کور بانک‌های واقعی pitch
+
+`pitch_render` اکنون دو گزینهٔ `main-bank` و `precision-bank` را هم دارد. اینها از همان کلاس‌های بانک pitch پلاگین استفاده می‌کنند و `--formant` و `--apart` در هر دو قابل استفاده‌اند، اما **کل processor/VST3 نیستند**: Character، gain، Mix، Width، Transient Mode و automation در آنها اعمال نمی‌شود. تأخیر ثابت حذف و خروجی به طول ورودی بریده می‌شود؛ انتهای tail و اختلاف phase/latency واقعی جداگانه در میزبان بررسی شود. قالب PCM16 ممکن است clip کند؛ ابزار در این حالت هشدار می‌دهد و برای مقایسه باید ورودی را کم‌سطح‌تر کرد.
+
+`blind_ab.py` با Python 3 استاندارد و executable `pitch_render` دو رندر با چینش تصادفی تولید می‌کند، سپس RMS کل فایل را با کم‌کردن صدای رندر بلندتر برابر می‌کند. یک فایل کلید جداگانه، نگاشت A/B را پس از گوش‌دادن آشکار می‌کند. از فایل PCM16 مجاز mono/stereo با طول ۱ تا ۳۰ ثانیه استفاده کنید؛ پوشهٔ خروجی باید جدید باشد. این ابزار در صورت clipping یا diagnostic موتور متوقف می‌شود. RMS معادل LUFS یا بلندی ادراکی نیست، پنجره‌بندی و هم‌ترازی ادراکی کامل نیست و نتیجه خودکار یا جایگزین گوش‌دادن کور نیست.
+
+```powershell
+python prototypes/blind_ab.py .\build-dsp\Release\pitch_render.exe .\vocal.wav .\blind-vocal-minus7 -7 --formant
+python prototypes/blind_ab.py .\build-dsp\Release\pitch_render.exe .\stereo.wav .\blind-stereo-plus3 3 --apart
+```
+
+A.wav و B.wav را در شرایط یکسان و بدون نگاه‌کردن به `REVEAL_AFTER_LISTENING.txt` مقایسه کنید؛ وکال، ساز، آکورد و ضربه‌های مجاز خودتان و چند pitch را جداگانه آزمایش کنید. نتیجهٔ کور باید توسط شنونده ثبت شود. تست FL Studio، PDC، CPU چند instance و automation همچنان جداگانه لازم است. artifact ابزارهای Windows فایل `blind_ab.py` و `pitch_render.exe` را نیز دارد؛ بسته به ساختار پوشهٔ استخراج‌شده مسیرهای command را اصلاح کنید.

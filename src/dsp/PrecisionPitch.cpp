@@ -31,6 +31,13 @@ void PrecisionPitch::prepare(int rate,int channels,float semitones,bool formant)
     for(auto& ch:input_) std::fill(ch.begin(),ch.end(),0.0f);
     for(auto& ch:output_) std::fill(ch.begin(),ch.end(),0.0f);
 }
+void PrecisionPitch::release() noexcept {
+    impl_.reset();
+    std::vector<std::vector<float>>().swap(input_);
+    std::vector<std::vector<float>>().swap(output_);
+    channels_=latency_=0;
+    for(int c=0;c<2;++c) {inputs_[c]=nullptr;outputs_[c]=nullptr;}
+}
 void PrecisionPitch::reset(float semitones,bool formant) noexcept {
     if(!impl_) return;
     currentPitch_=safePitch(semitones);formant_=formant;position_=0;

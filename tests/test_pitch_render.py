@@ -33,6 +33,19 @@ with tempfile.TemporaryDirectory() as folder:
                 rendered[engine] = audio
             # Existing output is never overwritten.
             assert subprocess.run([exe, engine, source, dest, "3"], capture_output=True).returncode != 0
+        # Actual plugin pitch banks (without the processor stages) support
+        # both controls and must preserve the zero-pitch input exactly.
+        for engine in ("main-bank", "precision-bank"):
+            for pitch in ("0", "3"):
+                dest = os.path.join(folder, f"{engine}-{channels}-{pitch}.wav")
+                subprocess.run([exe, engine, source, dest, pitch, "--formant", "--apart"], check=True)
+                with wave.open(dest, "rb") as w:
+                    audio = w.readframes(48000)
+                    assert (w.getnchannels(), w.getnframes()) == (channels, 48000)
+                if pitch == "0":
+                    assert audio == frames
+                else:
+                    assert max(abs(x) for x in struct.unpack("<"+"h"*(channels*48000),audio)) > 100
         # The window configurations must be observably different, but this
         # simple signal is not a perceptual quality test.
         assert max(abs(a - b) for a, b in zip(rendered["rubberband"], rendered["rubberband-medium"])) > 100

@@ -112,4 +112,5 @@ jobs:
             build/Release/variant_benchmark.exe
             build/Release/precision_benchmark.exe
             build/Release/engine-benchmark.csv
+            prototypes/blind_ab.py
           if-no-files-found: error

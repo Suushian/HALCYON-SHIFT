@@ -73,6 +73,14 @@ void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant, b
     if (engineDelay > maxEngineDelay_) logger_->latencyBudgetExceeded();
     currentTap_ = previousTap_ = std::max(0, maxEngineDelay_ - engineDelay);
 }
+void RealtimePitch::release() noexcept {
+    engine_.reset();
+    std::vector<std::vector<float>>().swap(blockIn_);
+    std::vector<std::vector<float>>().swap(blockOut_);
+    std::vector<std::vector<float>>().swap(delay_);
+    channels_ = blockSize_ = latency_ = 0;
+    for (int ch=0; ch<2; ++ch) { inPointers_[ch]=nullptr; outPointers_[ch]=nullptr; }
+}
 void RealtimePitch::reset(float pitch, bool formant) noexcept {
     if (!engine_) return;
     lastPitch_ = safePitch(pitch);
@@ -96,14 +104,18 @@ void RealtimePitch::process(const float* const* input, float* const* output, int
     for (int ch = 0; ch < channels_; ++ch) if (!input[ch] || !output[ch]) return;
     const float target = safePitch(pitch);
     for (int i = 0; i < samples; ++i) {
+        // Taps and fade are common to all channels. Both tap distances are
+        // bounded by ringSize_-1; a single conditional wrap replaces the
+        // per-channel integer divisions without changing interpolation.
+        int a = write_ - previousTap_, b = write_ - currentTap_;
+        if (a < 0) a += ringSize_;
+        if (b < 0) b += ringSize_;
+        const float t = fadeRemaining_ > 0 ? 1.0f - float(fadeRemaining_) / float(blockSize_) : 1.0f;
         for (int ch = 0; ch < channels_; ++ch) {
             const float sample = input[ch][i];
             blockIn_[ch][position_] = safeAudioSample(sample);
             const float wet = blockOut_[ch][position_];
             delay_[ch][write_] = std::isfinite(wet) ? wet : 0.0f;
-            const int a = (write_ + ringSize_ - previousTap_) % ringSize_;
-            const int b = (write_ + ringSize_ - currentTap_) % ringSize_;
-            const float t = fadeRemaining_ > 0 ? 1.0f - float(fadeRemaining_) / float(blockSize_) : 1.0f;
             output[ch][i] = delay_[ch][a] * (1.0f - t) + delay_[ch][b] * t;
         }
         if (fadeRemaining_ > 0 && --fadeRemaining_ == 0) previousTap_ = currentTap_;

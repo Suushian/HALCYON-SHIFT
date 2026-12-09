@@ -79,8 +79,15 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     // listening across sources still require validation.
     tailSeconds.store(0.5 + double(delay) / sampleRate, std::memory_order_relaxed);
     delayLength = delay + 1; delayWrite = 0;
-    for (auto& ring : rawDelay) ring.assign(static_cast<size_t>(delayLength), 0.0f);
-    for (auto& ring : trimDelay) ring.assign(static_cast<size_t>(delayLength), 0.0f);
+    for (int ch=0; ch<2; ++ch) {
+        if (ch < getTotalNumInputChannels()) {
+            rawDelay[ch].assign(static_cast<size_t>(delayLength), 0.0f);
+            trimDelay[ch].assign(static_cast<size_t>(delayLength), 0.0f);
+        } else {
+            std::vector<float>().swap(rawDelay[ch]);
+            std::vector<float>().swap(trimDelay[ch]);
+        }
+    }
 }
 void HalcyonProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     render(buffer, false);

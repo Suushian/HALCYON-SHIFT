@@ -1,6 +1,8 @@
 // Offline evaluation tool: mono/stereo PCM16 WAV in and out, not a plugin.
 #include <signalsmith-stretch/signalsmith-stretch.h>
 #include <rubberband/RubberBandLiveShifter.h>
+#include "dsp/StereoLinkPitch.h"
+#include "dsp/PrecisionStereoPitch.h"
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
@@ -54,12 +56,15 @@ void writeWav(const char* path, const Audio& a) {
     f.write("RIFF",4); put32(f,uint32_t(36+bytes)); f.write("WAVEfmt ",8); put32(f,16);
     put16(f,1); put16(f,uint16_t(a.channels)); put32(f,uint32_t(a.rate)); put32(f,uint32_t(a.rate*a.channels*2));
     put16(f,uint16_t(a.channels*2)); put16(f,16); f.write("data",4); put32(f,uint32_t(bytes));
+    size_t clipped=0;
     for(size_t i=0;i<frames;++i) for(int c=0;c<a.channels;++c) {
         const float x=std::isfinite(a.samples[c][i])?a.samples[c][i]:0.0f;
+        if(x>=1.0f || x< -1.0f) ++clipped;
         const int v=std::clamp(int(std::lround(std::clamp(x,-1.0f,1.0f)*32768.0f)),-32768,32767);
         put16(f,static_cast<uint16_t>(v));
     }
     if(!f) throw std::runtime_error("output write failed");
+    if(clipped) std::cerr << "warning: clipped " << clipped << " output samples; reduce input level and rerender\n";
 }
 template<class Process> Audio render(const Audio& input, int block, int delay, Process process) {
     const size_t frames=input.samples[0].size();
@@ -80,7 +85,7 @@ template<class Process> Audio render(const Audio& input, int block, int delay, P
 }
 }
 int main(int argc,char** argv) {
-    if(argc<5 || argc>7) { std::cerr<<"usage: pitch_render <signalsmith|signalsmith-precision|rubberband|rubberband-medium> <in-16bit.wav> <out.wav> <semitones> [--formant] [--apart]\n"; return 2; }
+    if(argc<5 || argc>7) { std::cerr<<"usage: pitch_render <signalsmith|signalsmith-precision|rubberband|rubberband-medium|main-bank|precision-bank> <in-16bit.wav> <out.wav> <semitones> [--formant] [--apart]\n"; return 2; }
     try {
         if(std::string(argv[2])==argv[3]) throw std::runtime_error("input and output must be different files");
         if(std::ifstream(argv[3], std::ios::binary).good()) throw std::runtime_error("output already exists; choose a new path");
@@ -96,7 +101,18 @@ int main(int argc,char** argv) {
         }
         if ((engine=="signalsmith" || engine=="signalsmith-precision") && (formant || apart)) throw std::runtime_error("options are supported by Rubber Band only");
         const Audio in=readWav(argv[2]);
-        if(engine=="signalsmith" || engine=="signalsmith-precision") {
+        if(engine=="main-bank" || engine=="precision-bank") {
+            // Render the same wet pitch banks used by the two development
+            // plugins, without processor gain/character/mix/mode/width stages.
+            if (engine=="main-bank") {
+                halcyon::StereoLinkPitch bank;bank.prepare(in.rate,in.channels,float(shift),formant,!apart);
+                writeWav(argv[3],render(in,256,bank.latencySamples(),[&](auto i,auto o,int n){bank.process(i,o,n,float(shift),formant,!apart);}));
+                if(bank.diagnosticCount()) std::cerr << "warning: " << bank.diagnosticCount() << " engine diagnostics\n";
+            } else {
+                halcyon::PrecisionStereoPitch bank;bank.prepare(in.rate,in.channels,float(shift),formant,!apart);
+                writeWav(argv[3],render(in,256,bank.latencySamples(),[&](auto i,auto o,int n){bank.process(i,o,n,float(shift),formant,!apart);}));
+            }
+        } else if(engine=="signalsmith" || engine=="signalsmith-precision") {
             signalsmith::stretch::SignalsmithStretch<float> s(42);
             if (engine=="signalsmith-precision") s.configure(in.channels,int(in.rate*.24),int(in.rate*.03),true);
             else s.presetDefault(in.channels,float(in.rate),true);

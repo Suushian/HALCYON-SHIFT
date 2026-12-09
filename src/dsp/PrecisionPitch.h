@@ -14,6 +14,8 @@ public:
     PrecisionPitch& operator=(const PrecisionPitch&) = delete;
     void prepare(int sampleRate, int channels, float semitones, bool formant);
     void reset(float semitones, bool formant) noexcept;
+    // Only while processing is stopped; frees the analysis engine and buffers.
+    void release() noexcept;
     void process(const float* const* input, float* const* output, int samples,
                  float semitones, bool formant) noexcept;
     int latencySamples() const noexcept { return latency_; }

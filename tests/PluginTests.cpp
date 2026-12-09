@@ -364,4 +364,18 @@ int main() {
 #endif
         assert(juce::File(snapshotDir).getChildFile(name).replaceWithData(data.getData(),data.getDataSize()));
     }
+    // Reusing an instance after a host layout change must still align dry
+    // audio correctly; mono does not retain the unused delay channels.
+    editor.reset();
+    set(p,"input",0);set(p,"output",0);set(p,"mix",0);set(p,"bypass",0);
+    for (int channels : {1,2,1}) {
+        p.releaseResources();p.setPlayConfigDetails(channels,channels,48000,128);p.prepareToPlay(48000,128);
+        const int latency=p.getLatencySamples();
+        juce::AudioBuffer<float> block(channels,latency+64);block.clear();
+        for (int ch=0;ch<channels;++ch) block.setSample(ch,0,.25f);
+        p.processBlock(block,midi);
+        for(int ch=0;ch<channels;++ch) for(int i=0;i<latency+64;++i)
+            assert(near(block.getSample(ch,i),i==latency?.25f:0.f));
+    }
+
 }

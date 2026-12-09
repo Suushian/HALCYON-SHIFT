@@ -21,6 +21,8 @@ public:
     // Call only on the processing thread or while processing is stopped.
     // Uses preallocated scratch in the patched Rubber Band build.
     void reset(float semitones, bool preserveFormant) noexcept;
+    // Called only while processing is stopped, e.g. stereo-to-mono prepare.
+    void release() noexcept;
     void process(const float* const* input, float* const* output, int samples,
                  float semitones, bool preserveFormant) noexcept;
     int latencySamples() const noexcept { return latency_; }
