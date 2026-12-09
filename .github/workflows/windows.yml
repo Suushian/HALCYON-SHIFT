@@ -38,9 +38,19 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath test-log.txt
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            Get-Content test-log.txt | Select-Object -Last 60 | ForEach-Object { Write-Host "::error::$($_)" }
+            Get-Content test-log.txt | Select-String -Pattern 'Assertion|assertion|failed|Failed|ERROR|Error|exception|0xc000|0xC000' | Select-Object -Last 10 | ForEach-Object { Write-Host "::error::$($_.Line)" }
             exit $code
           }
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: halcyon-plugin-test-logs
+          path: |
+            plugin-build-log.txt
+            test-log.txt
+            stress-log.txt
+          if-no-files-found: warn
       - name: Upload visual test snapshots
         uses: actions/upload-artifact@v4
         with:
