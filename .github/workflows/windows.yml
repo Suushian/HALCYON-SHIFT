@@ -20,6 +20,12 @@ jobs:
             Get-Content plugin-build-log.txt | Select-String -Pattern 'error|fatal' | Select-Object -Last 20 | ForEach-Object { Write-Host "::error::$($_.Line)" }
             exit $code
           }
+      - name: Verify main-engine-only product build
+        shell: pwsh
+        run: |
+          foreach ($path in @('build/_deps/signalsmith_stretch-src', 'build/_deps/signalsmith_linear-src', 'build/HalcyonShiftPrecision_artefacts')) {
+            if (Test-Path $path) { Write-Host "::error::Unexpected archived engine in product build: $path"; exit 1 }
+          }
       - name: Test
         shell: pwsh
         run: |
@@ -63,12 +69,6 @@ jobs:
           name: halcyon-development-vst3
           path: build/HalcyonShift_artefacts/Release/VST3/*.vst3
           if-no-files-found: error
-      - name: Upload precision development plugin
-        uses: actions/upload-artifact@v4
-        with:
-          name: halcyon-precision-development-vst3
-          path: build/HalcyonShiftPrecision_artefacts/Release/VST3/*.vst3
-          if-no-files-found: error
   dsp:
     runs-on: windows-2022
     steps:
@@ -107,11 +107,6 @@ jobs:
         with:
           name: halcyon-offline-dsp-tools
           path: |
-            build/Release/pitch_probe.exe
-            build/Release/pitch_render.exe
             build/Release/variant_benchmark.exe
-            build/Release/precision_benchmark.exe
-            build/Release/selectable_benchmark.exe
             build/Release/engine-benchmark.csv
-            prototypes/blind_ab.py
           if-no-files-found: error

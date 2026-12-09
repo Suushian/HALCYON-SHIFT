@@ -1,11 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#if defined(HALCYON_PRECISION_ENGINE)
-#include "dsp/PrecisionStereoPitch.h"
-#else
 #include "dsp/StereoLinkPitch.h"
-#endif
 #include "dsp/TransientMode.h"
 #include "dsp/Character.h"
 #include <array>
@@ -16,11 +12,7 @@ class HalcyonProcessor final : public juce::AudioProcessor {
 public:
     HalcyonProcessor();
     const juce::String getName() const override {
-#if defined(HALCYON_PRECISION_ENGINE)
-        return "Halcyon Shift Precision Development";
-#else
         return "Halcyon Shift Development";
-#endif
     }
     void prepareToPlay(double sampleRate, int maxBlockSize) override;
     void releaseResources() override {}
@@ -68,11 +60,7 @@ private:
     std::atomic<float>* mode;
     std::atomic<float>* stereoLink;
     juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue, widthValue;
-#if defined(HALCYON_PRECISION_ENGINE)
-    halcyon::PrecisionStereoPitch pitchEngine;
-#else
     halcyon::StereoLinkPitch pitchEngine;
-#endif
     halcyon::TransientMode transientMode;
     halcyon::Character characterStage;
     static constexpr int chunkSize = 512;

@@ -357,11 +357,7 @@ int main() {
     if (snapshotDir.isNotEmpty()) {
         juce::MemoryOutputStream data;juce::PNGImageFormat png;
         assert(png.writeImageToStream(snapshot,data));
-#if defined(HALCYON_PRECISION_ENGINE)
-        const auto name="precision.png";
-#else
         const auto name="main.png";
-#endif
         assert(juce::File(snapshotDir).getChildFile(name).replaceWithData(data.getData(),data.getDataSize()));
     }
     // Reusing an instance after a host layout change must still align dry

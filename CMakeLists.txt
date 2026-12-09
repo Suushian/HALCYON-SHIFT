@@ -40,14 +40,17 @@ option(HALCYON_BUILD_PLUGIN "Build the experimental VST3" OFF)
 option(HALCYON_BUILD_DSP_PROTOTYPES "Build offline pitch-engine comparison" OFF)
 if(HALCYON_BUILD_DSP_PROTOTYPES OR HALCYON_BUILD_PLUGIN)
   include(FetchContent)
-  FetchContent_Declare(signalsmith_stretch
-    URL https://codeload.github.com/Signalsmith-Audio/signalsmith-stretch/tar.gz/a670068d9aeb64913331d5cc29337b19a457a7df
-    URL_HASH SHA256=948b8382bb13f316d13536cdfe06111789a538e8fee7f7a531ee2aec94de1747
-    SOURCE_SUBDIR _halcyon_headers_only)
-  FetchContent_Declare(signalsmith_linear
-    URL https://codeload.github.com/Signalsmith-Audio/linear/tar.gz/7bb1c8f36794d6980080ce817c91f8da8fe56a66
-    URL_HASH SHA256=07dfbe843844f6f15b732e6f7e53c9fcfc9f224b2581e4fc572b7ef922037034
-    SOURCE_SUBDIR _halcyon_headers_only)
+  if(HALCYON_BUILD_DSP_PROTOTYPES)
+    # Archived comparison tools only: the product does not use Signalsmith.
+    FetchContent_Declare(signalsmith_stretch
+      URL https://codeload.github.com/Signalsmith-Audio/signalsmith-stretch/tar.gz/a670068d9aeb64913331d5cc29337b19a457a7df
+      URL_HASH SHA256=948b8382bb13f316d13536cdfe06111789a538e8fee7f7a531ee2aec94de1747
+      SOURCE_SUBDIR _halcyon_headers_only)
+    FetchContent_Declare(signalsmith_linear
+      URL https://codeload.github.com/Signalsmith-Audio/linear/tar.gz/7bb1c8f36794d6980080ce817c91f8da8fe56a66
+      URL_HASH SHA256=07dfbe843844f6f15b732e6f7e53c9fcfc9f224b2581e4fc572b7ef922037034
+      SOURCE_SUBDIR _halcyon_headers_only)
+  endif()
   FetchContent_Declare(rubberband
     URL https://codeload.github.com/breakfastquay/rubberband/tar.gz/1d95888bec3ae0a17c0c4af791810d5a63f6bc35
     URL_HASH SHA256=0d6fe8fcc54d8e0b7da1a67ebdb0129dd62f983ecbfb66650c65f977d46fe20f
@@ -60,7 +63,6 @@ if(HALCYON_BUILD_DSP_PROTOTYPES OR HALCYON_BUILD_PLUGIN)
     file(COPY "${rubberband_SOURCE_DIR}/" DESTINATION "${halcyon_rubberband_source_dir}")
   endif()
   include(cmake/PatchRubberBand.cmake)
-  FetchContent_MakeAvailable(signalsmith_stretch signalsmith_linear)
   add_library(rubberband_prototype STATIC ${halcyon_rubberband_source_dir}/single/RubberBandSingle.cpp)
   target_include_directories(rubberband_prototype PUBLIC ${halcyon_rubberband_source_dir})
   target_compile_features(rubberband_prototype PUBLIC cxx_std_17)
@@ -71,7 +73,9 @@ if(HALCYON_BUILD_DSP_PROTOTYPES OR HALCYON_BUILD_PLUGIN)
   target_include_directories(halcyon_realtime_pitch PUBLIC src)
   target_link_libraries(halcyon_realtime_pitch PUBLIC rubberband_prototype)
   target_compile_features(halcyon_realtime_pitch PUBLIC cxx_std_17)
-  # Separate experimental precision engine shared by the optional VST3 and probes.
+  if(HALCYON_BUILD_DSP_PROTOTYPES)
+  # Historical offline experiments; not linked to or shipped as a VST3.
+  FetchContent_MakeAvailable(signalsmith_stretch signalsmith_linear)
   add_library(halcyon_precision_pitch STATIC src/dsp/PrecisionPitch.cpp src/dsp/PrecisionStereoPitch.cpp)
   target_include_directories(halcyon_precision_pitch PUBLIC src PRIVATE ${signalsmith_stretch_SOURCE_DIR}/include ${signalsmith_linear_SOURCE_DIR}/include)
   target_compile_features(halcyon_precision_pitch PUBLIC cxx_std_17)
@@ -79,7 +83,6 @@ if(HALCYON_BUILD_DSP_PROTOTYPES OR HALCYON_BUILD_PLUGIN)
   target_include_directories(halcyon_hybrid_pitch PUBLIC src)
   target_link_libraries(halcyon_hybrid_pitch PUBLIC halcyon_precision_pitch halcyon_realtime_pitch)
   target_compile_features(halcyon_hybrid_pitch PUBLIC cxx_std_17)
-  if(HALCYON_BUILD_DSP_PROTOTYPES)
   # Selection lifecycle experiment; deliberately not linked into the VST3.
   add_library(halcyon_selectable_pitch STATIC src/dsp/SelectablePitch.cpp)
   target_link_libraries(halcyon_selectable_pitch PUBLIC halcyon_realtime_pitch halcyon_precision_pitch)
@@ -213,35 +216,7 @@ if(HALCYON_BUILD_PLUGIN)
   target_compile_features(HalcyonShift PRIVATE cxx_std_17)
   target_compile_definitions(HalcyonShift PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
   target_link_libraries(HalcyonShift PRIVATE HalcyonVisuals halcyon_realtime_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
-  # Distinct plugin identity prevents replacing existing projects with an
-  # engine that has different sound and much higher latency.
-  juce_add_plugin(HalcyonShiftPrecision
-    COMPANY_NAME "Halcyon Shift"
-    PLUGIN_MANUFACTURER_CODE Hcyn
-    PLUGIN_CODE HsqP
-    PRODUCT_NAME "Halcyon Shift Precision Development"
-    FORMATS VST3
-    IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
-    NEEDS_MIDI_OUTPUT FALSE
-    COPY_PLUGIN_AFTER_BUILD FALSE)
-  target_sources(HalcyonShiftPrecision PRIVATE plugin/PluginProcessor.cpp plugin/PluginProcessor.h plugin/PluginEditor.cpp plugin/PluginEditor.h)
-  target_compile_features(HalcyonShiftPrecision PRIVATE cxx_std_17)
-  target_compile_definitions(HalcyonShiftPrecision PUBLIC HALCYON_PRECISION_ENGINE=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-  target_link_libraries(HalcyonShiftPrecision PRIVATE HalcyonVisuals halcyon_precision_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   if(BUILD_TESTING)
-    juce_add_console_app(precision_plugin_tests PRODUCT_NAME "Halcyon Precision Plugin Tests")
-    target_sources(precision_plugin_tests PRIVATE tests/PluginTests.cpp)
-    target_include_directories(precision_plugin_tests PRIVATE plugin src)
-    target_compile_features(precision_plugin_tests PRIVATE cxx_std_17)
-    target_link_libraries(precision_plugin_tests PRIVATE HalcyonShiftPrecision juce::juce_audio_utils)
-    add_test(NAME precision_plugin_shell COMMAND precision_plugin_tests)
-    juce_add_console_app(precision_plugin_stress_tests PRODUCT_NAME "Halcyon Precision Plugin Stress Tests")
-    target_sources(precision_plugin_stress_tests PRIVATE tests/PluginStressTests.cpp)
-    target_include_directories(precision_plugin_stress_tests PRIVATE plugin src)
-    target_compile_features(precision_plugin_stress_tests PRIVATE cxx_std_17)
-    target_link_libraries(precision_plugin_stress_tests PRIVATE HalcyonShiftPrecision juce::juce_audio_utils)
-    add_test(NAME precision_plugin_stress COMMAND precision_plugin_stress_tests)
     juce_add_console_app(plugin_tests PRODUCT_NAME "Halcyon Plugin Tests")
     target_sources(plugin_tests PRIVATE tests/PluginTests.cpp)
     target_include_directories(plugin_tests PRIVATE plugin src)

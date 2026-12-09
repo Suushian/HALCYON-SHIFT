@@ -154,11 +154,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     formant.setTitle("Preserve formants");
     bypass.setTooltip("Bypass ON passes latency-aligned untrimmed input.");
     bypass.setTitle("Bypass");
-#if defined(HALCYON_PRECISION_ENGINE)
-    stereoLink.setTooltip("Linked shares stereo analysis; OFF processes channels independently. No effect for mono.");
-#else
     stereoLink.setTooltip("Linked uses stereo coherence; OFF processes channels apart. No effect for mono.");
-#endif
     stereoLink.setTitle("Stereo Link");
     for(auto* b:{&formant,&bypass,&stereoLink}) { b->setClickingTogglesState(true);addAndMakeVisible(*b); }
     mode.addItem("NEUTRAL",1);mode.addItem("SOFT",2);mode.addItem("PUNCH",3);
@@ -277,11 +273,7 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     text(g,"BYPASS",{697,505,76,18},13.f);
     text(g,bypass.getToggleState()?"ON":"OFF",{697,577,76,17},11.f,bypass.getToggleState()?amber:cream.withAlpha(.65f));
     text(g,formant.getToggleState()?"ON":"OFF",{127,472,78,15},10.f,formant.getToggleState()?amber:cream.withAlpha(.65f));
-#if defined(HALCYON_PRECISION_ENGINE)
-    text(g,"PRECISION",{302,53,105,14},10.f,amber.withAlpha(.7f));
-#else
     if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},10.f,amber);
-#endif
     if(advancedOpen) {
         juce::Graphics::ScopedSaveState fadeState(g);
         g.beginTransparencyLayer(advancedFade.value());
