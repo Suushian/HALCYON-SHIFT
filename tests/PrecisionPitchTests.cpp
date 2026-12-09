@@ -67,4 +67,34 @@ int main() {
    }
    assert(allocations==0);
  }
+ // Extreme but finite host samples must not poison the spectral state. The
+ // reference replaces these pathological samples with silence explicitly.
+ // Compare steady playback and subsequent recovery against that reference.
+ for (int channels : {1,2}) {
+  const int rate=48000,n=rate*3;
+  halcyon::PrecisionPitch actual,reference;
+  actual.prepare(rate,channels,7,false); reference.prepare(rate,channels,7,false);
+  float in[2][257]{},clean[2][257]{},out[2][257]{},expected[2][257]{};
+  const float* inputs[]={in[0],in[1]};const float* refs[]={clean[0],clean[1]};
+  float* outputs[]={out[0],out[1]};float* refOutputs[]={expected[0],expected[1]};
+  double energy=0;
+  for(int pos=0;pos<n;) {
+   const int count=std::min(257,n-pos);
+   for(int ch=0;ch<channels;++ch) for(int i=0;i<count;++i) {
+    clean[ch][i]=float(.2*std::sin(2*pi*(220+ch*110)*(pos+i)/rate));
+    in[ch][i]=clean[ch][i];
+    if(pos+i>=rate/2 && pos+i<rate/2+512) { in[ch][i]=ch? -1e30f : 1e30f; clean[ch][i]=0.f; }
+   }
+   tracking=true; actual.process(inputs,outputs,count,7,false); tracking=false;
+   reference.process(refs,refOutputs,count,7,false);
+   for(int ch=0;ch<channels;++ch) for(int i=0;i<count;++i) {
+    assert(std::isfinite(out[ch][i]));
+    assert(std::abs(out[ch][i]-expected[ch][i])<1e-6f);
+    if(pos+i>rate*2) energy+=double(out[ch][i])*out[ch][i];
+   }
+   pos+=count;
+  }
+  assert(energy>1);assert(allocations==0);
+ }
+
 }

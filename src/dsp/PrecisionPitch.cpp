@@ -1,5 +1,6 @@
 #include "PrecisionPitch.h"
 #include "PitchSlew.h"
+#include "AudioSafety.h"
 #include <signalsmith-stretch/signalsmith-stretch.h>
 #include <algorithm>
 #include <cmath>
@@ -7,9 +8,6 @@
 
 namespace halcyon {
 struct PrecisionPitch::Impl { signalsmith::stretch::SignalsmithStretch<float> engine{42}; };
-namespace {
-float safePitch(float p) noexcept { return std::isfinite(p) ? std::clamp(p,-13.0f,13.0f) : 0.0f; }
-}
 PrecisionPitch::PrecisionPitch() = default;
 PrecisionPitch::~PrecisionPitch() = default;
 void PrecisionPitch::prepare(int rate,int channels,float semitones,bool formant) {
@@ -46,7 +44,7 @@ void PrecisionPitch::process(const float* const* input,float* const* output,int 
     const float target=safePitch(semitones);
     for(int i=0;i<samples;++i) {
         for(int c=0;c<channels_;++c) {
-            input_[c][position_]=std::isfinite(input[c][i]) ? input[c][i] : 0.0f;
+            input_[c][position_]=safeAudioSample(input[c][i]);
             const float sample=output_[c][position_];
             output[c][i]=std::isfinite(sample)?sample:0.0f;
         }

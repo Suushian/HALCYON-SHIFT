@@ -6,6 +6,7 @@
 #include <cmath>
 #include <algorithm>
 #include <vector>
+#include <limits>
 
 static bool near(float a, float b) { return std::abs(a-b) < 0.0001f; }
 static juce::RangedAudioParameter& param(HalcyonProcessor& p, const char* id) {
@@ -259,6 +260,37 @@ int main() {
     for(int block=0;block<100;++block) {
         signal.clear(); p.processBlockBypassed(signal,midi);
         for (int ch=0; ch<2; ++ch) for (int i=0; i<137; ++i) assert(signal.getSample(ch,i)==0.0f);
+    }
+    // Out-of-range finite host audio and non-finite values must be rejected
+    // on the actual processor path before wet state or dry/bypass delays.
+    // Two identical processors see the same regular input, with the dirty
+    // one receiving bad samples and the reference receiving zero instead.
+    {
+        HalcyonProcessor actual, reference;
+        for (auto* instance : {&actual,&reference}) {
+            instance->setPlayConfigDetails(2,2,48000,128);
+            set(*instance,"pitch",7);set(*instance,"character",0);
+            set(*instance,"mix",100);set(*instance,"mode",0);
+            instance->prepareToPlay(48000,128);
+        }
+        double recovered=0;
+        for (int pos=0;pos<96000;pos+=128) {
+            juce::AudioBuffer<float> dirty(2,128),clean(2,128);
+            for (int ch=0;ch<2;++ch) for(int i=0;i<128;++i) {
+                const int t=pos+i;
+                const float regular=float(.2*std::sin(6.283185307179586*(220+ch*110)*t/48000));
+                const bool bad=t>=24000 && t<24512;
+                dirty.setSample(ch,i,bad ? (ch ? -1e30f : std::numeric_limits<float>::max()) : regular);
+                clean.setSample(ch,i,bad ? 0.f : regular);
+            }
+            actual.processBlock(dirty,midi);reference.processBlock(clean,midi);
+            for (int ch=0;ch<2;++ch) for(int i=0;i<128;++i) {
+                assert(std::isfinite(dirty.getSample(ch,i)));
+                assert(std::abs(dirty.getSample(ch,i)-clean.getSample(ch,i))<1e-5f);
+                if(pos>72000) recovered+=double(dirty.getSample(ch,i))*dirty.getSample(ch,i);
+            }
+        }
+        assert(recovered>1);
     }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     assert(editor && editor->getWidth()==760 && editor->getHeight()==520);

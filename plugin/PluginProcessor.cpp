@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "dsp/StereoWidth.h"
+#include "dsp/AudioSafety.h"
 #include <cmath>
 #include <charconv>
 #include <system_error>
@@ -124,8 +125,8 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         for (int i=0; i<count; ++i) {
             const float gain = inputGain.getNextValue();
             for (int ch=0; ch<channels; ++ch) {
-                const float raw = finiteOr(buffer.getSample(ch,start+i), 0.0f);
-                rawBuffer[ch][i] = raw; trimBuffer[ch][i] = raw * gain;
+                const float raw = halcyon::safeAudioSample(buffer.getSample(ch,start+i));
+                rawBuffer[ch][i] = raw; trimBuffer[ch][i] = halcyon::safeAudioSample(raw * gain);
                 inPeak = std::max(inPeak, std::abs(raw));
             }
         }

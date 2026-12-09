@@ -1,4 +1,5 @@
 #include "RealtimePitch.h"
+#include "AudioSafety.h"
 #include <rubberband/RubberBandLiveShifter.h>
 #include <algorithm>
 #include <atomic>
@@ -22,9 +23,6 @@ private:
     std::atomic<unsigned> count_{0};
 };
 unsigned RealtimePitch::diagnosticCount() const noexcept { return logger_ ? logger_->count() : 0; }
-namespace {
-float safePitch(float pitch) noexcept { return std::isfinite(pitch) ? std::clamp(pitch, -13.0f, 13.0f) : 0.0f; }
-}
 RealtimePitch::RealtimePitch() : logger_(std::make_shared<EngineLogger>()) {}
 RealtimePitch::~RealtimePitch() = default;
 void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant, bool mediumWindow, bool stereoLinked, int initialBlockPhase) {
@@ -100,7 +98,7 @@ void RealtimePitch::process(const float* const* input, float* const* output, int
     for (int i = 0; i < samples; ++i) {
         for (int ch = 0; ch < channels_; ++ch) {
             const float sample = input[ch][i];
-            blockIn_[ch][position_] = std::isfinite(sample) ? sample : 0.0f;
+            blockIn_[ch][position_] = safeAudioSample(sample);
             const float wet = blockOut_[ch][position_];
             delay_[ch][write_] = std::isfinite(wet) ? wet : 0.0f;
             const int a = (write_ + ringSize_ - previousTap_) % ringSize_;

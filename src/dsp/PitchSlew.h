@@ -3,6 +3,10 @@
 #include <cmath>
 
 namespace halcyon {
+// Keep adapter and bank decisions consistent even for corrupt automation.
+inline float safePitch(float semitones) noexcept {
+    return std::isfinite(semitones) ? std::clamp(semitones,-13.0f,13.0f) : 0.0f;
+}
 // Limit pitch movement in semitones per second, rather than per internal
 // block: automation has the same time scale at different sample rates.
 class PitchSlew {

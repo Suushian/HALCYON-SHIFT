@@ -1,4 +1,5 @@
 #include "PrecisionStereoPitch.h"
+#include "AudioSafety.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -6,6 +7,7 @@
 namespace halcyon {
 void PrecisionStereoPitch::prepare(int rate,int channels,float pitch,bool formant,bool linked) {
     if(rate<8000 || rate>192000 || channels<1 || channels>2) throw std::invalid_argument("unsupported sample rate or channel count");
+    pitch=safePitch(pitch);
     channels_=channels;
     engines_[0].prepare(rate,channels,pitch,formant);
     if(channels==2) {
@@ -18,21 +20,23 @@ void PrecisionStereoPitch::prepare(int rate,int channels,float pitch,bool forman
     for(int ch=0;ch<channels_;++ch) unityDelay_[ch].assign(unityLength_,0.f);
     slew_.prepare(rate,256);
     unityRamp_=std::max(1,int(rate*.02));linkRamp_=std::max(1,int(rate*.03));
-    zeroTarget_=std::isfinite(pitch)&&pitch==0.f;unityMix_=zeroTarget_?1.f:0.f;wait_=0;
+    zeroTarget_=pitch==0.f;unityMix_=zeroTarget_?1.f:0.f;wait_=0;
     apart_=target_=linked?0.f:1.f;linkStep_=0;linkRemaining_=0;
 }
 void PrecisionStereoPitch::reset(float pitch,bool formant,bool linked) noexcept {
     if(!channels_)return;
+    pitch=safePitch(pitch);
     engines_[0].reset(pitch,formant);
     if(channels_==2){engines_[1].reset(pitch,formant);engines_[2].reset(pitch,formant);}
     for(int ch=0;ch<channels_;++ch)std::fill(unityDelay_[ch].begin(),unityDelay_[ch].end(),0.f);
-    unityWrite_=0;zeroTarget_=std::isfinite(pitch)&&pitch==0.f;unityMix_=zeroTarget_?1.f:0.f;wait_=0;
+    unityWrite_=0;zeroTarget_=pitch==0.f;unityMix_=zeroTarget_?1.f:0.f;wait_=0;
     apart_=target_=linked?0.f:1.f;linkStep_=0;linkRemaining_=0;
 }
 void PrecisionStereoPitch::process(const float* const* input,float* const* output,int samples,float pitch,bool formant,bool linked) noexcept {
     if(!channels_ || !input || !output || samples<=0)return;
     for(int c=0;c<channels_;++c)if(!input[c]||!output[c])return;
-    const bool zero=std::isfinite(pitch)&&pitch==0.f;
+    pitch=safePitch(pitch);
+    const bool zero=pitch==0.f;
     if(zero!=zeroTarget_){zeroTarget_=zero;wait_=zero ? slew_.maxReturnToZeroSamples()+latency_:0;}
     const float desired=linked?0.f:1.f;
     if(desired!=target_){target_=desired;linkRemaining_=linkRamp_;linkStep_=(target_-apart_)/float(linkRamp_);}
@@ -48,7 +52,7 @@ void PrecisionStereoPitch::process(const float* const* input,float* const* outpu
             unityMix_+=std::clamp(target-unityMix_,-1.f/unityRamp_,1.f/unityRamp_);
             int read=(unityWrite_+1)%unityLength_;
             for(int ch=0;ch<channels_;++ch){
-                const float sample=input[ch][start+i];unityDelay_[ch][unityWrite_]=std::isfinite(sample)?sample:0.f;
+                const float sample=input[ch][start+i];unityDelay_[ch][unityWrite_]=safeAudioSample(sample);
                 float wet=channels_==1?wet_[0][ch][i]:wet_[0][ch][i]*(1.f-apart_)+wet_[1][ch][i]*apart_;
                 output[ch][start+i]=wet*(1.f-unityMix_)+unityDelay_[ch][read]*unityMix_;
             }

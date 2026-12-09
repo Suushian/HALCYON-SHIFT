@@ -1,4 +1,5 @@
 #include "StereoLinkPitch.h"
+#include "AudioSafety.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -6,6 +7,7 @@
 namespace halcyon {
 void StereoLinkPitch::prepare(int rate,int channels,float pitch,bool formant,bool linked) {
     if(rate<8000 || rate>192000 || channels<1 || channels>2) throw std::invalid_argument("unsupported sample rate or channel count");
+    pitch=safePitch(pitch);
     channels_=channels; variants_=channels==1 ? 1 : 2; latency_=0;
     for(int v=0;v<variants_;++v) {
         engines_[v].prepare(rate,channels,pitch,formant,false,v==0,v*256);
@@ -18,26 +20,28 @@ void StereoLinkPitch::prepare(int rate,int channels,float pitch,bool formant,boo
     unityLength_=latency_+1; unityWrite_=0;
     for(int ch=0;ch<channels_;++ch) unityDelay_[ch].assign(unityLength_,0.0f);
     unityRamp_=std::max(1,int(rate*0.020));
-    zeroTarget_=std::isfinite(pitch) && pitch==0.0f;
+    zeroTarget_=pitch==0.0f;
     unityMix_=zeroTarget_ ? 1.0f : 0.0f; unityWait_=0;
     rampLength_=std::max(1,int(rate*0.03));
     apart_=target_=linked ? 0.0f : 1.0f; step_=0; rampRemaining_=0;
 }
 void StereoLinkPitch::reset(float pitch,bool formant,bool linked) noexcept {
+    pitch=safePitch(pitch);
     for(int v=0;v<variants_;++v) {
         engines_[v].reset(pitch,formant);
         for(int ch=0;ch<channels_;++ch) std::fill(alignment_[v][ch].begin(),alignment_[v][ch].end(),0.0f);
         alignWrite_[v]=0;
     }
     for(int ch=0;ch<channels_;++ch) std::fill(unityDelay_[ch].begin(),unityDelay_[ch].end(),0.0f);
-    unityWrite_=0; zeroTarget_=std::isfinite(pitch) && pitch==0.0f;
+    unityWrite_=0; zeroTarget_=pitch==0.0f;
     unityMix_=zeroTarget_ ? 1.0f : 0.0f; unityWait_=0;
     apart_=target_=linked ? 0.0f : 1.0f; step_=0; rampRemaining_=0;
 }
 void StereoLinkPitch::process(const float* const* input,float* const* output,int samples,float pitch,bool formant,bool linked) noexcept {
     if(!variants_ || !input || !output || samples<=0) return;
     for(int ch=0;ch<channels_;++ch) if(!input[ch] || !output[ch]) return;
-    const bool wantsZero=std::isfinite(pitch) && pitch==0.0f;
+    pitch=safePitch(pitch);
+    const bool wantsZero=pitch==0.0f;
     if(wantsZero != zeroTarget_) {
         zeroTarget_=wantsZero;
         // Let the pitch glide settle, then allow a full latency of history
@@ -72,7 +76,7 @@ void StereoLinkPitch::process(const float* const* input,float* const* output,int
             const int unityRead=(unityWrite_+1)%unityLength_;
             for(int ch=0;ch<channels_;++ch) {
                 const float sample=input[ch][start+i];
-                unityDelay_[ch][unityWrite_]=std::isfinite(sample) ? sample : 0.0f;
+                unityDelay_[ch][unityWrite_]=safeAudioSample(sample);
                 const float processed=variants_==1 ? aligned[0][ch] : aligned[0][ch]*(1.0f-apart_)+aligned[1][ch]*apart_;
                 output[ch][start+i]=processed*(1.0f-unityMix_)+unityDelay_[ch][unityRead]*unityMix_;
             }

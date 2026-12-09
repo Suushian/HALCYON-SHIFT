@@ -63,6 +63,8 @@ int main() {
                 if(step==0 && i==0) sample=std::numeric_limits<float>::quiet_NaN();
                 if(step==1 && i==0) sample=std::numeric_limits<float>::infinity();
                 if(step==2 && i==0) sample=std::numeric_limits<float>::denorm_min();
+                if(step==3 && i==0) sample=std::numeric_limits<float>::max();
+                if(step==4 && i==0) sample=-1e30f;
                 buffer.setSample(ch,i,sample);
             }
             const auto before=std::chrono::steady_clock::now();
