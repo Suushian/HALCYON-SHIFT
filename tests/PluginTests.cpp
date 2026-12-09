@@ -348,8 +348,8 @@ int main() {
     auto* mixControl=find("mix");
     // The offscreen editor starts hidden; getComponentAt ignores hidden roots.
     editor->setVisible(true);
-    const auto editorPoint=editor->getLocalPoint(mixControl,mixControl->getLocalBounds().getCentre());
-    assert(editorPoint == juce::Point<int>(624,174));
+    const auto editorPoint=editor->getLocalPoint(mixControl,mixControl->getLocalBounds().toFloat().getCentre());
+    assert(std::abs(editorPoint.x-623.9f)<.1f && std::abs(editorPoint.y-174.25f)<.1f);
     auto* hit=editor->getComponentAt(editorPoint);
     assert(hit==mixControl || mixControl->isParentOf(hit));
     editor->setVisible(false);
