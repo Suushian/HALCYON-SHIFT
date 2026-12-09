@@ -149,6 +149,30 @@ int main() {
     assert(crossings>100);
     const double hz=double(crossings-1)*48000/double(last-first);
     assert(std::abs(1200*std::log2(hz/(220*std::pow(2.0,3.0/12))))<5.0);
+    // At zero pitch, wet with neutral effects is exactly latency-aligned dry.
+    set(p,"pitch",0);set(p,"fine",0);set(p,"formant",0);set(p,"character",0);set(p,"mode",0);set(p,"stereo_width",100);
+    p.prepareToPlay(48000,128);
+    { const int delay=p.getLatencySamples(), length=delay+8192;
+      std::vector<float> input(length), output(length);
+      for(int i=0;i<length;++i)input[i]=float(.16*std::sin(i*.037)+.07*std::sin(i*.113));
+      for(int pos=0;pos<length;) { int n=std::min(137,length-pos);juce::AudioBuffer<float> b(2,n);
+        for(int i=0;i<n;++i){b.setSample(0,i,input[pos+i]);b.setSample(1,i,input[pos+i]);}
+        p.processBlock(b,midi);for(int i=0;i<n;++i)output[pos+i]=b.getSample(0,i);pos+=n;
+      }
+      for(int i=0;i<length;++i)assert(std::abs(output[i]-(i<delay?0.f:input[i-delay]))<1e-6f);
+    }
+    // Character at 100% is substantially different from 0% in wet output.
+    std::vector<float> characterOut[2];
+    for(int setting=0;setting<2;++setting) {
+      set(p,"character",setting?100.f:0.f);p.prepareToPlay(48000,128);
+      for(int pos=0;pos<24000;) {int n=std::min(128,24000-pos);juce::AudioBuffer<float> b(2,n);
+       for(int i=0;i<n;++i){float v=float(.2*std::sin(2*3.141592653589793*1000*(pos+i)/48000));b.setSample(0,i,v);b.setSample(1,i,v);}
+       p.processBlock(b,midi);for(int i=0;i<n;++i)characterOut[setting].push_back(b.getSample(0,i));pos+=n;
+      }
+    }
+    double characterDifference=0;for(int i=12000;i<24000;++i)characterDifference+=std::pow(characterOut[0][i]-characterOut[1][i],2);
+    assert(std::sqrt(characterDifference/12000)>.03);
+    set(p,"character",0);set(p,"pitch",3);
     // The three wet transient modes are functional and stable; all run on
     // the same pitch engine, without claiming transient reconstruction.
     std::vector<float> modes[3];

@@ -57,7 +57,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     setupKnob(pitch,0," st","Transpose in semitones; double-click to reset.");
     setupKnob(fine,0," ct","Fine adjustment in cents.");
     setupKnob(mix,100," %","Blend between latency-aligned dry and wet signals.");
-    setupKnob(character,25," %","Experimental soft saturation. Set to zero for neutral colour.");
+    setupKnob(character,25," %","Wet saturation: higher values add harmonics and can increase level. Set to zero for neutral colour.");
     setupKnob(input,0," dB","Input gain before the pitch engine.");
     setupKnob(output,0," dB","Output gain after the mix.");
     setupKnob(stereo,100," %","Wet stereo width: 0% mono, 100% unchanged, 200% wider. Mono input is unchanged.");

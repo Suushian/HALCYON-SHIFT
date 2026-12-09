@@ -68,6 +68,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     characterValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
     widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
     transientMode.prepare(sampleRate, safeMode(mode->load()));
+    characterStage.reset();
     pitchEngine.prepare(int(sampleRate), getTotalNumInputChannels(),
                         finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f) / 100.0f,
                         formant->load() >= 0.5f, stereoLink->load() >= 0.5f);
@@ -101,6 +102,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
     if (resetRequested.exchange(false, std::memory_order_acq_rel)) {
         pitchEngine.reset(transpose, preserve, linked);
         transientMode.reset(safeMode(mode->load()));
+        characterStage.reset();
         for (auto& ring : rawDelay) std::fill(ring.begin(), ring.end(), 0.0f);
         for (auto& ring : trimDelay) std::fill(ring.begin(), ring.end(), 0.0f);
         delayWrite = 0;
@@ -142,9 +144,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
                 rawDelay[ch][delayWrite]=rawBuffer[ch][i];
                 trimDelay[ch][delayWrite]=trimBuffer[ch][i];
                 const float wet = finiteOr(wetBuffer[ch][i],0.0f);
-                // Preliminary soft saturation, unity small-signal slope, no noise.
-                const float drive = 1.0f + 3.0f * colour;
-                wetFrame[ch] = colour == 0.0f ? wet : wet * (1.0f-colour) + colour * std::tanh(drive*wet)/drive;
+                wetFrame[ch] = characterStage.process(wet, colour, ch);
             }
             if (channels > 0) transientMode.process(wetFrame[0], wetFrame[1], channels);
             if (channels == 2) halcyon::applyStereoWidth(wetFrame[0], wetFrame[1], width);

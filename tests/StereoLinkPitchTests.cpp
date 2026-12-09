@@ -46,6 +46,37 @@ int main(){
   for(int pos=0;pos<n;){int count=std::min(137,n-pos);const float* ip[]={in.data()+pos,in.data()+pos};float* op[]={out.data()+pos,right.data()+pos};bank.process(ip,op,count,0,false,linked);pos+=count;}
   auto peak=std::max_element(out.begin(),out.end(),[](float a,float b){return std::abs(a)<std::abs(b);});assert(std::abs(int(peak-out.begin())-off-bank.latencySamples())<=1);assert(std::abs(*peak)>.1f);
  }
+ // Zero pitch is exactly the input delayed by reported latency, including
+ // different stereo channels and Formant/Link selection. Reset clears history.
+ for(int sr : {44100,48000,88200,96000}) for(int channels : {1,2}) for(bool linked : {false,true}) {
+  halcyon::StereoLinkPitch bank;bank.prepare(sr,channels,0,true,linked);
+  int length=bank.latencySamples()+10000;std::vector<float> l0(length),r0(length),ol(length),orr(length);
+  for(int i=0;i<length;++i) { l0[i]=float(.18*std::sin(i*.091)+.03*std::cos(i*.177));r0[i]=float(.13*std::sin(i*.057)); }
+  for(int pos=0;pos<length;) {int n=std::min(137,length-pos);const float* in[]={l0.data()+pos,r0.data()+pos};float* out[]={ol.data()+pos,orr.data()+pos};bank.process(in,out,n,0,true,linked);pos+=n;}
+  for(int i=0;i<length;++i) {
+   int j=i-bank.latencySamples();assert(ol[i]==(j<0?0.f:l0[j]));if(channels==2)assert(orr[i]==(j<0?0.f:r0[j]));
+  }
+  bank.reset(0,true,linked);std::fill(l0.begin(),l0.end(),0);std::fill(r0.begin(),r0.end(),0);
+  for(int pos=0;pos<length;) {int n=std::min(137,length-pos);const float* in[]={l0.data()+pos,r0.data()+pos};float* out[]={ol.data()+pos,orr.data()+pos};bank.process(in,out,n,0,true,linked);pos+=n;}
+  for(int i=0;i<length;++i) {assert(ol[i]==0);if(channels==2)assert(orr[i]==0);}
+ }
+ // Returning to zero after automation settles to a transparent delay;
+ // identical event times yield identical output for different block sizes.
+ {
+  constexpr int n=rate*3;std::vector<float> input(n),out1(n),out2(n);
+  for(int i=0;i<n;++i)input[i]=float(.2*std::sin(i*.031)+.08*std::sin(i*.059));
+  halcyon::StereoLinkPitch first,second;first.prepare(rate,1,0,false,true);second.prepare(rate,1,0,false,true);
+  auto run=[&](halcyon::StereoLinkPitch& bank,std::vector<float>& out,int size) {
+   for(int pos=0;pos<n;) {
+    int boundary=pos<rate?rate:pos<2*rate?2*rate:n;
+    int count=std::min({size,boundary-pos,n-pos});const float* ip[]={input.data()+pos};float* op[]={out.data()+pos};
+    bank.process(ip,op,count,pos<rate?0.f:pos<2*rate?7.f:0.f,false,true);pos+=count;
+   }
+  };
+  run(first,out1,64);run(second,out2,777);
+  for(int i=0;i<n;++i) { assert(std::isfinite(out1[i]));assert(std::abs(out1[i]-out2[i])<1e-6f); }
+  for(int i=n-10000;i<n;++i) assert(std::abs(out1[i]-input[i-first.latencySamples()])<1e-6f);
+ }
  // Link automation must be independent of host block segmentation when
  // parameter events occur at the same sample positions.
  {

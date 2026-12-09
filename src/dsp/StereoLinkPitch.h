@@ -22,6 +22,11 @@ private:
     std::array<std::array<std::array<float,chunkSize>,2>,2> wet_{};
     std::array<std::array<std::vector<float>,2>,2> alignment_;
     std::array<int,2> alignLength_{}, alignWrite_{};
+    // Fixed-latency input used only for transparent zero-pitch operation.
+    std::array<std::vector<float>,2> unityDelay_;
+    int unityWrite_ = 0, unityLength_ = 0, unityWait_ = 0, unityRamp_ = 1;
+    float unityMix_ = 0;
+    bool zeroTarget_ = false;
     int channels_ = 0, variants_ = 0, latency_ = 0;
     int rampLength_ = 1, rampRemaining_ = 0;
     float apart_ = 0, target_ = 0, step_ = 0;

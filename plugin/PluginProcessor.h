@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "dsp/StereoLinkPitch.h"
 #include "dsp/TransientMode.h"
+#include "dsp/Character.h"
 #include <array>
 #include <vector>
 
@@ -59,6 +60,7 @@ private:
     juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue, widthValue;
     halcyon::StereoLinkPitch pitchEngine;
     halcyon::TransientMode transientMode;
+    halcyon::Character characterStage;
     static constexpr int chunkSize = 512;
     std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};
     std::array<std::vector<float>, 2> rawDelay, trimDelay;

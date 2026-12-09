@@ -15,6 +15,7 @@
 - [گزارش مدیریت preset](reports/preset-phase.md)
 - [گزارش reset و tail](reports/reset-and-tail.md)
 - [گزارش Transient Mode](reports/transient-mode.md) و [Stereo Link](reports/stereo-link.md)
+- [بهبود آزمایشی Pitch صفر و Character](reports/quality-and-character.md)
 - [راهنمای آزمون FL Studio](reports/fl-studio-validation.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
