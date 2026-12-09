@@ -321,8 +321,8 @@ int main() {
     assert(near(param(p,"mode").convertFrom0to1(param(p,"mode").getValue()),2.f));
     // Render to an offscreen image to exercise the embedded assets and the
     // full look-and-feel, without requiring a host window or desktop capture.
-    juce::Image snapshot(juce::Image::ARGB,900,640,true);
-    juce::Graphics graphics(snapshot);editor->paintEntireComponent(graphics,true);
+    juce::Image snapshot(juce::Image::ARGB,900,640,true,juce::SoftwareImageType());
+    { juce::Graphics graphics(snapshot);editor->paintEntireComponent(graphics,true); }
     assert(snapshot.getPixelAt(450,80).getAlpha()>0);
     assert(snapshot.getPixelAt(100,300).getBrightness()>.05f);
     const auto snapshotDir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
