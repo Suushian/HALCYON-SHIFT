@@ -24,3 +24,13 @@ Windows با Visual Studio: `-A x64` را به configure اضافه کنید. ف
 ```
 
 از فایل‌های دارای مجوز استفاده کنید؛ خروجی‌ها را در مخزن قرار ندهید. گزارش اکتشافی و محدودیت‌های آن در [گزارش](../reports/pitch-prototype-2026-12-08.md) آمده است.
+
+### بررسی طیفی محدود موتورهای Pitch
+
+`pitch_quality_probe.py` به Python و NumPy جداگانه نیاز دارد و سه سیگنال مصنوعی mono را با ابزار ساخته‌شدهٔ `pitch_render` در 48 kHz رندر می‌کند؛ روی نمونه‌های شخصی یا پروژهٔ کاربر اجرا نمی‌شود. مثال:
+
+```sh
+python prototypes/pitch_quality_probe.py build-dsp/pitch_render > pitch-quality.csv
+```
+
+روی Windows مسیر executable معمولاً `build-dsp/Release/pitch_render.exe` است. ستون residual، نسبت توان بیرون از نوارهای ±4 Hz اطراف فرکانس‌های مورد انتظار به توان کل خروجی است، در ثانیهٔ سوم رندر با پنجرهٔ Hann. عدد منفی‌تر فقط در همین معیار به معنی انرژی کمتر بیرون آن نوارهاست، نه کیفیت شنیداری بهتر؛ مدولاسیون، تغییر فرکانس و خطای کوک هم می‌توانند در residual شمرده شوند. این آزمون PCM16 و موتور مستقل را می‌سنجد، نه مسیر پلاگین، automation، Formant، استریو، transient یا latency واقعی. [نتیجهٔ اکتشافی](../reports/pitch-quality-synthetic.csv) نمونه‌ای از اجراست و نباید جای listening test را بگیرد.
