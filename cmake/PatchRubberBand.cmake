@@ -75,3 +75,15 @@ halcyon_replace_once("${rb_source}"
   "    int requiredInOutbuf = int(ceil(incount / outRatio));"
   "    int requiredInOutbuf = int(ceil(incount / outRatio)) + 16; // HALCYON_OUTPUT_RESERVE"
   "HALCYON_OUTPUT_RESERVE")
+
+# The often-changing resampler can approximate a ratio using up to
+# rational_max denominator (or ceil(rational_max / ratio) above unity).
+# At 44.1 kHz the upstream 2 * sample-rate reservation is only 88200,
+# below FastestTolerable's 96000, so pitch automation can allocate inside
+# the audio callback. The adapter clamps pitch to +/-13 semitones, where
+# the maximum ratio is below 2.12: an eight-phase margin covers rounding.
+# Other uses outside that bounded ratio are NOT covered by this guarantee.
+halcyon_replace_once("${rb_resampler}"
+  "    int phase_reserve = 2 * int(round(m_initial_rate));"
+  "    int phase_reserve = 2 * int(round(m_initial_rate));\n    if (m_dynamism == RatioOftenChanging) { // HALCYON_BOUNDED_PHASE_RESERVE\n        phase_reserve = max(phase_reserve, m_qparams.rational_max + 8);\n    }"
+  "HALCYON_BOUNDED_PHASE_RESERVE")

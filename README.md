@@ -16,6 +16,7 @@
 - [گزارش reset و tail](reports/reset-and-tail.md)
 - [گزارش Transient Mode](reports/transient-mode.md) و [Stereo Link](reports/stereo-link.md)
 - [بهبود آزمایشی Pitch صفر و Character](reports/quality-and-character.md) و [موتور Precision](reports/precision-engine.md)
+- [گزارش فاز ۱: معیارها، انتخاب موتور و گیت‌های باز](reports/phase-1-engine-selection.md)
 - [راهنمای آزمون FL Studio](reports/fl-studio-validation.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
