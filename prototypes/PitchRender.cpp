@@ -80,7 +80,7 @@ template<class Process> Audio render(const Audio& input, int block, int delay, P
 }
 }
 int main(int argc,char** argv) {
-    if(argc<5 || argc>7) { std::cerr<<"usage: pitch_render <signalsmith|rubberband|rubberband-medium> <in-16bit.wav> <out.wav> <semitones> [--formant] [--apart]\n"; return 2; }
+    if(argc<5 || argc>7) { std::cerr<<"usage: pitch_render <signalsmith|signalsmith-precision|rubberband|rubberband-medium> <in-16bit.wav> <out.wav> <semitones> [--formant] [--apart]\n"; return 2; }
     try {
         if(std::string(argv[2])==argv[3]) throw std::runtime_error("input and output must be different files");
         if(std::ifstream(argv[3], std::ios::binary).good()) throw std::runtime_error("output already exists; choose a new path");
@@ -94,10 +94,13 @@ int main(int argc,char** argv) {
             else if (flag=="--apart" && !apart) apart=true;
             else throw std::runtime_error("unknown or repeated option");
         }
-        if (engine=="signalsmith" && (formant || apart)) throw std::runtime_error("options are supported by Rubber Band only");
+        if ((engine=="signalsmith" || engine=="signalsmith-precision") && (formant || apart)) throw std::runtime_error("options are supported by Rubber Band only");
         const Audio in=readWav(argv[2]);
-        if(engine=="signalsmith") {
-            signalsmith::stretch::SignalsmithStretch<float> s(42); s.presetDefault(in.channels,float(in.rate),true); s.setTransposeSemitones(float(shift));
+        if(engine=="signalsmith" || engine=="signalsmith-precision") {
+            signalsmith::stretch::SignalsmithStretch<float> s(42);
+            if (engine=="signalsmith-precision") s.configure(in.channels,int(in.rate*.24),int(in.rate*.03),true);
+            else s.presetDefault(in.channels,float(in.rate),true);
+            s.setTransposeSemitones(float(shift));
             writeWav(argv[3],render(in,256,s.inputLatency()+s.outputLatency(),[&](auto i,auto o,int n){s.process(i,n,o,n);}));
         } else if(engine=="rubberband" || engine=="rubberband-medium") {
             using S=RubberBand::RubberBandLiveShifter;

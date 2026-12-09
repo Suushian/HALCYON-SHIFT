@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PitchSlew.h"
 #include <memory>
 #include <vector>
 
@@ -25,6 +26,7 @@ public:
     int latencySamples() const noexcept { return latency_; }
     int engineBlockSize() const noexcept { return blockSize_; }
     unsigned diagnosticCount() const noexcept;
+    int maxReturnToZeroSamples() const noexcept { return slew_.maxReturnToZeroSamples(); }
 private:
     std::shared_ptr<EngineLogger> logger_;
     std::unique_ptr<RubberBand::RubberBandLiveShifter> engine_;
@@ -32,6 +34,7 @@ private:
     int initialPhase_ = 0;
     int write_ = 0, ringSize_ = 0, currentTap_ = 0, previousTap_ = 0, fadeRemaining_ = 0;
     float lastPitch_ = 0;
+    PitchSlew slew_;
     bool lastFormant_ = false;
     std::vector<std::vector<float>> blockIn_, blockOut_, delay_;
     const float* inPointers_[2]{};

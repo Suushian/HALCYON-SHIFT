@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as folder:
                 frames = b"".join(struct.pack("<hh", a, b) for a, b in zip(samples, right))
             w.writeframes(frames)
         rendered = {}
-        for engine in ("signalsmith", "rubberband", "rubberband-medium"):
+        for engine in ("signalsmith", "signalsmith-precision", "rubberband", "rubberband-medium"):
             dest = os.path.join(folder, f"{engine}-{channels}.wav")
             subprocess.run([exe, engine, source, dest, "3"], check=True)
             with wave.open(dest, "rb") as w:
@@ -46,7 +46,8 @@ with tempfile.TemporaryDirectory() as folder:
                 assert max(abs(x) for x in audio) > 100
                 if idx == 0 or channels == 2:
                     assert max(abs(a-b) for a,b in zip(audio,rendered["rubberband-medium"])) > 100
-    assert subprocess.run([exe, "signalsmith", source, os.path.join(folder,"bad.wav"), "3", "--formant"], capture_output=True).returncode != 0
+    for engine in ("signalsmith", "signalsmith-precision"):
+        assert subprocess.run([exe, engine, source, os.path.join(folder,"bad.wav"), "3", "--formant"], capture_output=True).returncode != 0
     assert subprocess.run([exe, "rubberband", source, os.path.join(folder,"bad.wav"), "3", "--apart", "--apart"], capture_output=True).returncode != 0
     assert subprocess.run([exe, "rubberband", source, os.path.join(folder,"bad.wav"), "3", "--invalid"], capture_output=True).returncode != 0
     assert subprocess.run([exe, "invalid", source, os.path.join(folder,"bad.wav"), "3"], capture_output=True).returncode != 0

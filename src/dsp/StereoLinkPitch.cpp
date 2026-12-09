@@ -40,9 +40,9 @@ void StereoLinkPitch::process(const float* const* input,float* const* output,int
     const bool wantsZero=std::isfinite(pitch) && pitch==0.0f;
     if(wantsZero != zeroTarget_) {
         zeroTarget_=wantsZero;
-        // Worst-case 13 semitones at 0.25 semitones per 512-sample engine
-        // block, plus a full latency of history before restoring unity.
-        unityWait_=wantsZero ? 53*engines_[0].engineBlockSize()+latency_ : 0;
+        // Let the pitch glide settle, then allow a full latency of history
+        // before restoring the transparent zero-pitch path.
+        unityWait_=wantsZero ? engines_[0].maxReturnToZeroSamples()+latency_ : 0;
     }
     const float desired=linked ? 0.0f : 1.0f;
     if(desired!=target_) { target_=desired; rampRemaining_=rampLength_; step_=(target_-apart_)/float(rampLength_); }

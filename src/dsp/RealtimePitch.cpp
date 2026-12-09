@@ -37,6 +37,7 @@ void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant, b
         (mediumWindow ? S::OptionWindowMedium : S::OptionWindowShort) |
         (formant ? S::OptionFormantPreserved : S::OptionFormantShifted));
     blockSize_ = int(engine_->getBlockSize());
+    slew_.prepare(rate, blockSize_);
     initialPhase_ = std::clamp(initialBlockPhase, 0, blockSize_ - 1);
     // Conservative fixed budget; fail instead of silently under-reporting delay.
     // Probe the pitch range before processing and add a conservative margin.
@@ -114,8 +115,9 @@ void RealtimePitch::process(const float* const* input, float* const* output, int
             // Process once before updating pitch to preserve the engine's
             // established initial-shift ordering after reset.
             engine_->shift(inPointers_, outPointers_);
-            // At most 0.25 semitone per internal block; no sample-accurate claim.
-            const float next = lastPitch_ + std::clamp(target - lastPitch_, -0.25f, 0.25f);
+            // Smooth over the same number of seconds at every sample rate;
+            // host automation is still observed at internal-block boundaries.
+            const float next = slew_.advance(lastPitch_, target);
             if (next != lastPitch_) {
                 engine_->setPitchScale(std::pow(2.0, next/12.0));
                 lastPitch_ = next;

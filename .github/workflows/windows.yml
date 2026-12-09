@@ -37,6 +37,12 @@ jobs:
           name: halcyon-development-vst3
           path: build/HalcyonShift_artefacts/Release/VST3/*.vst3
           if-no-files-found: error
+      - name: Upload precision development plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: halcyon-precision-development-vst3
+          path: build/HalcyonShiftPrecision_artefacts/Release/VST3/*.vst3
+          if-no-files-found: error
   dsp:
     runs-on: windows-2022
     steps:
@@ -71,5 +77,6 @@ jobs:
             build/Release/pitch_probe.exe
             build/Release/pitch_render.exe
             build/Release/variant_benchmark.exe
+            build/Release/precision_benchmark.exe
             build/Release/engine-benchmark.csv
           if-no-files-found: error

@@ -15,7 +15,7 @@
 - [گزارش مدیریت preset](reports/preset-phase.md)
 - [گزارش reset و tail](reports/reset-and-tail.md)
 - [گزارش Transient Mode](reports/transient-mode.md) و [Stereo Link](reports/stereo-link.md)
-- [بهبود آزمایشی Pitch صفر و Character](reports/quality-and-character.md)
+- [بهبود آزمایشی Pitch صفر و Character](reports/quality-and-character.md) و [موتور Precision](reports/precision-engine.md)
 - [راهنمای آزمون FL Studio](reports/fl-studio-validation.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
@@ -56,7 +56,7 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-خروجی مورد انتظار در `build/HalcyonShift_artefacts/Release/VST3/` است. نسخهٔ **توسعه‌ای** دارای Pitch، Fine، Formant، Mix، Character، Stereo Width، Stereo Link، Transient Mode، Input، Output و Bypass و ذخیره/بارگذاری preset است. Transient Mode شکل‌دهی پس از pitch است، نه الگوریتم‌های مستقل pitch؛ Stereo Link در استریو دو موتور هم‌زمان اجرا می‌کند. کیفیت شنیداری، کارایی، رفتار automation و پروژه در میزبان باید مطابق [راهنمای آزمون](reports/fl-studio-validation.md) تأیید شوند. این نسخه آمادهٔ تولید نهایی نیست.
+خروجی اصلی در `build/HalcyonShift_artefacts/Release/VST3/` و نسخهٔ جداگانهٔ Precision در `build/HalcyonShiftPrecision_artefacts/Release/VST3/` است. Precision تأخیر حدود ۲۷۵ ms دارد و با شناسهٔ متفاوت از پروژه‌های قبلی نصب می‌شود؛ [جزئیات و محدودیت‌ها](reports/precision-engine.md). نسخهٔ **توسعه‌ای** دارای Pitch، Fine، Formant، Mix، Character، Stereo Width، Stereo Link، Transient Mode، Input، Output و Bypass و ذخیره/بارگذاری preset است. Transient Mode شکل‌دهی پس از pitch است، نه الگوریتم‌های مستقل pitch؛ Stereo Link در استریو دو موتور هم‌زمان اجرا می‌کند. کیفیت شنیداری، کارایی، رفتار automation و پروژه در میزبان باید مطابق [راهنمای آزمون](reports/fl-studio-validation.md) تأیید شوند. این نسخه آمادهٔ تولید نهایی نیست.
 
 [اجرای Windows CI برای اتصال Stereo Link](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48148284961) بر روی commit `a9a8860` موفق بود و VST3 توسعه‌ای را به‌عنوان artifact آپلود کرده است. برای دانلود باید وارد GitHub شد؛ `HalcyonShift.vst3` را با ساختار پوشه‌اش در مسیر VST3 ویندوز نصب و در FL Studio اسکن کنید. آزمون قبلی کاربر مربوط به نسخهٔ پیش از Stereo Link و Transient Mode بوده است. workflow در `.github/workflows/windows.yml` تعریف شده است.
 

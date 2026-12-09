@@ -64,7 +64,11 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     for(auto* slider:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) addAndMakeVisible(*slider);
     formant.setTooltip("Experimental vocal formant preservation.");
     bypass.setTooltip("When checked, only latency-aligned untrimmed input is heard.");
+#if defined(HALCYON_PRECISION_ENGINE)
+    stereoLink.setTooltip("Linked shares spectral analysis; unchecked processes left and right independently. No effect for mono. Experimental.");
+#else
     stereoLink.setTooltip("Linked uses mid/side coherence; unchecked processes left and right apart. No effect for mono. Experimental and CPU intensive.");
+#endif
     addAndMakeVisible(formant); addAndMakeVisible(bypass); addAndMakeVisible(stereoLink);
     mode.addItem("NEUTRAL",1); mode.addItem("SOFT",2); mode.addItem("PUNCH",3);
     mode.setTooltip("Wet transient shaping after pitch: neutral, soften or accent. Experimental; no transient reconstruction.");
@@ -130,7 +134,11 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     g.setColour(juce::Colour(0xff666565)); g.drawHorizontalLine(402,12,748);
     g.setColour(cream); g.setFont(juce::Font(21.0f)); g.drawText("HALCYON SHIFT",39,20,310,27,juce::Justification::centredLeft);
     g.setColour(cream.withAlpha(0.65f)); g.setFont(juce::Font(11.0f));
+#if defined(HALCYON_PRECISION_ENGINE)
+    g.drawText("PRECISION ENGINE  /  DEVELOPMENT",40,44,270,15,juce::Justification::centredLeft);
+#else
     g.drawText("PITCH SHIFTER  /  DEVELOPMENT",40,44,270,15,juce::Justification::centredLeft);
+#endif
     g.drawText("PITCH",283,82,194,20,juce::Justification::centred);
     g.drawText("MIX",559,114,112,20,juce::Justification::centred);
     g.drawText("CHARACTER",550,249,130,20,juce::Justification::centred);
@@ -143,12 +151,16 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     g.drawText("STEREO",459,404,78,18,juce::Justification::centred);
     drawMeter(g,100,135,inMeter); drawMeter(g,139,135,outMeter);
     g.setColour(cream.withAlpha(0.5f)); g.setFont(juce::Font(10.0f));
+#if defined(HALCYON_PRECISION_ENGINE)
+    g.drawText("PRECISION / NO ENGINE DIAGNOSTICS",250,332,260,18,juce::Justification::centred);
+#else
     if (engineWarnings > 0) {
         g.setColour(amber);
         g.drawText("ENGINE WARNINGS: " + juce::String(engineWarnings),284,332,192,18,juce::Justification::centred);
     } else {
         g.drawText("EXPERIMENTAL ENGINE",284,332,192,18,juce::Justification::centred);
     }
+#endif
     g.drawText("Pitch and formant quality are under evaluation",240,351,280,18,juce::Justification::centred);
 }
 void HalcyonEditor::timerCallback() {

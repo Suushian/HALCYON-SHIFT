@@ -43,7 +43,7 @@ def main():
                 wav.setframerate(rate)
                 wav.writeframes(np.int16(np.clip(samples, -1, 1)*32767).tobytes())
             for pitch in (-12, -7, 3, 7, 12):
-                for engine in ("rubberband", "rubberband-medium", "signalsmith"):
+                for engine in ("rubberband", "rubberband-medium", "signalsmith", "signalsmith-precision"):
                     output_path = os.path.join(directory, "output.wav")
                     if os.path.exists(output_path):
                         os.unlink(output_path)
