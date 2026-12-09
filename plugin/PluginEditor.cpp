@@ -292,7 +292,12 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     setupKnob(input,0," dB","Input gain before the pitch engine.",true);
     setupKnob(output,0," dB","Output gain after the mix.",true);
     setupKnob(stereo,100," %","Stereo width: 0% mono, 100% unchanged, 200% wider.",true);
-    for(auto* s:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) addAndMakeVisible(*s);
+    for(auto* s:{&pitch,&fine,&mix,&character,&input,&output,&stereo}) {
+        addAndMakeVisible(*s);
+        // Text boxes were created before parenting, when the host's default
+        // look-and-feel was in effect. Recreate them with our embedded font.
+        s->lookAndFeelChanged();
+    }
     formant.setTooltip("Formant preservation is a two-state switch. Click to toggle.");
     formant.setTitle("Preserve formants");
     bypass.setTooltip("Bypass ON passes latency-aligned untrimmed input.");
