@@ -67,6 +67,26 @@ for cx, cy, rx, ry, left_x, right_x in (
     ImageDraw.Draw(mask).ellipse((cx-rx, cy-ry, cx+rx, cy+ry), fill=255)
     mask = mask.filter(ImageFilter.GaussianBlur(2))
     panel = Image.composite(replacement, panel, mask)
+# Erase printed reference lettering so every visible label can use the same
+# embedded, editable font. Sample clean texture just outside each text area.
+for x0, y0, x1, y1 in (
+        (50, 27, 285, 75),  # brand and subtitle
+        (416, 79, 484, 97), # pitch
+        (134, 110, 199, 126), # meter labels
+        (711, 270, 758, 288), # mix
+        (122, 453, 214, 472), # formant
+        (681, 453, 787, 472)): # character
+    replacement = panel.copy()
+    src, dst = panel.load(), replacement.load()
+    lx, rx = x0-8, x1+8
+    for y in range(y0-3, y1+4):
+        left, right = src[lx, y], src[rx, y]
+        for x in range(x0-3, x1+4):
+            t = (x-lx)/(rx-lx)
+            dst[x, y] = tuple(round(left[c]*(1-t)+right[c]*t) for c in range(3))
+    mask = Image.new("L", panel.size, 0)
+    ImageDraw.Draw(mask).rectangle((x0,y0,x1,y1),fill=255)
+    panel = Image.composite(replacement,panel,mask.filter(ImageFilter.GaussianBlur(1.5)))
 # Remove the reference's baked-in +3 st value. The live label owns this area.
 ImageDraw.Draw(panel).rounded_rectangle((395, 327, 505, 372), radius=5,
                                          fill=(16, 14, 11), outline=(75, 57, 40), width=1)

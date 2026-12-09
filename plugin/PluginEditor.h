@@ -35,6 +35,12 @@ private:
 class HalcyonLook final : public juce::LookAndFeel_V4 {
 public:
     HalcyonLook();
+    juce::Font font(float height, bool medium = false, float tracking = 0.f) const;
+    juce::Rectangle<int> getTooltipBounds(const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
+    void drawTooltip(juce::Graphics&, const juce::String&, int, int) override;
+    juce::Font getPopupMenuFont() override;
+    juce::Font getComboBoxFont(juce::ComboBox&) override;
+    juce::Label* createSliderTextBox(juce::Slider&) override;
     void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
@@ -42,6 +48,8 @@ public:
     void drawKnob(juce::Graphics&, juce::Rectangle<float>, float angle, bool large) const;
 private:
     juce::Image largeKnob, smallKnob;
+    juce::Typeface::Ptr regularTypeface, mediumTypeface;
+    juce::TextLayout tooltipLayout(const juce::String&, float width) const;
 };
 
 // Output-history oscilloscope; message-thread only. Audio data comes from a

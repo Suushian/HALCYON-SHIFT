@@ -19,8 +19,8 @@ void setupKnob(juce::Slider& s, double reset, const juce::String& suffix, const 
     s.setTitle(tip);
     s.setWantsKeyboardFocus(true);
 }
-void text(juce::Graphics& g, const juce::String& value, juce::Rectangle<int> bounds, float size, juce::Colour colour=cream) {
-    g.setColour(colour); g.setFont(juce::Font(size));
+void text(juce::Graphics& g, const juce::String& value, juce::Rectangle<int> bounds, juce::Font font, juce::Colour colour=cream) {
+    g.setColour(colour); g.setFont(font);
     g.drawText(value, bounds, juce::Justification::centred, true);
 }
 }
@@ -38,6 +38,8 @@ void AnimatedButton::advanceAnimation(double seconds) noexcept {
     if (hover.advance(isMouseOverOrDragging() || hasKeyboardFocus(true) ? 1.f : 0.f,seconds,.10)) repaint();
 }
 HalcyonLook::HalcyonLook() {
+    regularTypeface=juce::Typeface::createSystemTypefaceFor(BinaryData::IBMPlexSans_Regular_ttf, BinaryData::IBMPlexSans_Regular_ttfSize);
+    mediumTypeface=juce::Typeface::createSystemTypefaceFor(BinaryData::IBMPlexSans_Medium_ttf, BinaryData::IBMPlexSans_Medium_ttfSize);
     largeKnob=juce::ImageCache::getFromMemory(BinaryData::large_knob_png, BinaryData::large_knob_pngSize);
     smallKnob=juce::ImageCache::getFromMemory(BinaryData::small_knob_png, BinaryData::small_knob_pngSize);
     setColour(juce::Slider::textBoxTextColourId, amber);
@@ -51,6 +53,56 @@ HalcyonLook::HalcyonLook() {
     setColour(juce::PopupMenu::textColourId, cream);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0xff7a512b));
     setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+}
+juce::Font HalcyonLook::font(float height, bool medium, float tracking) const {
+    const auto typeface = medium && mediumTypeface ? mediumTypeface : regularTypeface;
+    if (typeface != nullptr)
+        return juce::Font(juce::FontOptions(typeface).withHeight(height).withKerningFactor(tracking));
+    return juce::Font(juce::FontOptions(height).withKerningFactor(tracking));
+}
+juce::Font HalcyonLook::getPopupMenuFont() { return font(14.f); }
+juce::Font HalcyonLook::getComboBoxFont(juce::ComboBox& box) {
+    return font(juce::jlimit(10.f,14.f,float(box.getHeight())*.65f),true);
+}
+juce::Label* HalcyonLook::createSliderTextBox(juce::Slider& slider) {
+    auto* label=juce::LookAndFeel_V4::createSliderTextBox(slider);
+    label->setFont(font(12.f,true));
+    return label;
+}
+juce::TextLayout HalcyonLook::tooltipLayout(const juce::String& value,float width) const {
+    juce::AttributedString attributed;
+    attributed.setJustification(juce::Justification::topLeft);
+    attributed.setWordWrap(juce::AttributedString::byWord);
+    attributed.setLineSpacing(2.f);
+    attributed.append(value,font(12.5f),juce::Colour(0xffeadfce));
+    juce::TextLayout layout;
+    layout.createLayout(attributed,juce::jmax(1.f,width));
+    return layout;
+}
+juce::Rectangle<int> HalcyonLook::getTooltipBounds(const juce::String& value,juce::Point<int> pos,juce::Rectangle<int> parent) {
+    // Same text layout as paint, with room for the title and padding.
+    const int contentWidth=juce::GlyphArrangement::getStringWidthInt(font(12.5f),value)+28;
+    const int width=juce::jmin(parent.getWidth(),juce::jlimit(176,290,contentWidth));
+    if (width<=0 || parent.getHeight()<=0) return {};
+    const auto layout=tooltipLayout(value,float(width-28));
+    const int height=juce::jmin(parent.getHeight(),juce::roundToInt(std::ceil(layout.getHeight()))+39);
+    const int x=pos.x>parent.getCentreX() ? pos.x-width-14 : pos.x+18;
+    const int y=pos.y>parent.getCentreY() ? pos.y-height-12 : pos.y+18;
+    return juce::Rectangle<int>(x,y,width,height).constrainedWithin(parent);
+}
+void HalcyonLook::drawTooltip(juce::Graphics& g,const juce::String& value,int width,int height) {
+    const auto area=juce::Rectangle<float>(0.f,0.f,float(width),float(height)).reduced(.5f);
+    if (area.isEmpty()) return;
+    g.setColour(juce::Colour(0xff10100f));g.fillRoundedRectangle(area,6.f);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff29251f),0,0,juce::Colour(0xff151513),0,float(height),false));
+    g.fillRoundedRectangle(area.reduced(1.f),5.f);
+    g.setColour(juce::Colour(0xff8e6b3c));g.drawRoundedRectangle(area,6.f,1.f);
+    g.setColour(amber.withAlpha(.82f));g.fillRoundedRectangle(13.f,10.f,3.f,10.f,1.5f);
+    g.setColour(juce::Colour(0xffc5a77d));g.setFont(font(9.f,true,.06f));
+    g.drawText("CONTROL GUIDE",22,7,juce::jmax(0,width-36),16,juce::Justification::centredLeft,false);
+    g.setColour(juce::Colour(0xffb38c58).withAlpha(.24f));g.drawHorizontalLine(26,14.f,float(width-14));
+    auto layout=tooltipLayout(value,float(width-28));
+    layout.draw(g,{14.f,30.f,float(juce::jmax(1,width-28)),float(juce::jmax(1,height-34))});
 }
 void HalcyonLook::drawKnob(juce::Graphics& g, juce::Rectangle<float> area, float angle, bool large) const {
     const auto& image=large ? largeKnob : smallKnob;
@@ -96,7 +148,7 @@ void HalcyonLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, const
     g.setColour(juce::Colour(0xff71675d).interpolatedWith(amber.withAlpha(.9f),glow*.45f));g.drawRoundedRectangle(r,4.f,1.f);
 }
 void HalcyonLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, bool) {
-    text(g,b.getButtonText(),b.getLocalBounds(),10.f,cream);
+    text(g,b.getButtonText(),b.getLocalBounds(),font(10.5f,true,.035f),cream);
 }
 void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool over, bool) {
     const bool enabled=b.getToggleState();
@@ -123,7 +175,7 @@ void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, boo
         g.setColour(juce::Colour(0xff69615a));g.drawRoundedRectangle(pill,12,1);
         const float cx=pill.getX()+12+state*(pill.getWidth()-24);
         g.setColour(juce::Colour(0xff6e6a65).interpolatedWith(amber,state));g.fillEllipse(cx-7,pill.getCentreY()-7,14,14);
-        g.setColour(cream);g.setFont(juce::Font(12.f));
+        g.setColour(cream);g.setFont(font(12.f,true));
         g.drawText(enabled?"STEREO LINK  ON":"STEREO LINK  OFF",r.toNearestInt(),juce::Justification::centredLeft,true);
         return;
     }
@@ -210,12 +262,16 @@ void WaveformDisplay::paint(juce::Graphics& g) {
             g.drawVerticalLine(juce::roundToInt(graph.getRight()-1),graph.getY(),graph.getBottom());
         }
     }
-    g.setFont(juce::Font(7.3f));
+    const auto* customLook=dynamic_cast<const HalcyonLook*>(&getLookAndFeel());
+    const auto waveFont=[&](float size,bool medium,float tracking) {
+        return customLook ? customLook->font(size,medium,tracking) : juce::Font(juce::FontOptions(size));
+    };
+    g.setFont(waveFont(8.f,true,.04f));
     g.setColour(juce::Colour(0xffd3bd9e).withAlpha(.8f));
     g.drawText("OUTPUT  /  WAVEFORM",10,6,130,11,juce::Justification::centredLeft,false);
     g.setColour(live ? juce::Colour(0xffffc875) : juce::Colour(0xff756f65));
     g.fillEllipse(float(getWidth())-51.f,9.f,4.f,4.f);
-    g.setFont(juce::Font(7.f));
+    g.setFont(waveFont(8.f,true,.02f));
     g.drawText(live ? "LIVE" : "IDLE",getWidth()-44,6,34,11,juce::Justification::centredLeft,false);
 }
 
@@ -223,6 +279,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     addAndMakeVisible(waveform);
     panel=juce::ImageCache::getFromMemory(BinaryData::reference_panel_jpg,BinaryData::reference_panel_jpgSize);
     setLookAndFeel(&look);
+    tooltips.setOpaque(false);
     pitch.setComponentID("pitch"); mix.setComponentID("mix"); character.setComponentID("character");
     fine.setComponentID("fine"); input.setComponentID("input"); output.setComponentID("output"); stereo.setComponentID("stereo_width");
     formant.setComponentID("formant"); bypass.setComponentID("bypass"); stereoLink.setComponentID("stereo_link");
@@ -251,14 +308,14 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     advanced.onClick=[this]{setAdvanced(!advancedOpen);};
     addAndMakeVisible(loadPreset);addAndMakeVisible(savePreset);addAndMakeVisible(advanced);
     presetStatus.setColour(juce::Label::textColourId,cream.withAlpha(.8f));
-    presetStatus.setFont(juce::Font(10.f));presetStatus.setJustificationType(juce::Justification::centredRight);
+    presetStatus.setFont(look.font(10.f,false,.015f));presetStatus.setJustificationType(juce::Justification::centredRight);
     presetStatus.setText("USER PRESETS",juce::dontSendNotification);addAndMakeVisible(presetStatus);
     pitchValue.setColour(juce::Label::textColourId,amber);
     pitchValue.setColour(juce::Label::backgroundColourId,juce::Colour(0xff100e0b));
     pitchValue.setColour(juce::Label::outlineColourId,juce::Colour(0xff51402e));
     pitchValue.setColour(juce::Label::textWhenEditingColourId,amber);
     pitchValue.setColour(juce::Label::backgroundWhenEditingColourId,juce::Colour(0xff100e0b));
-    pitchValue.setFont(juce::Font(25.f));pitchValue.setJustificationType(juce::Justification::centred);
+    pitchValue.setFont(look.font(25.f,true));pitchValue.setJustificationType(juce::Justification::centred);
     pitchValue.setEditable(true,true,false);pitchValue.setTooltip("Click and type a semitone value from -12 to +12.");
     pitchValue.onTextChange=[this] {
         auto v=pitchValue.getText().trim();
@@ -349,22 +406,32 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     // The embedded panel has its decorative header controls removed with a
     // feathered reconstruction; real buttons sit directly on its texture.
     drawMeter(g,138,132,inMeter);drawMeter(g,173,132,outMeter);
-    text(g,juce::String(mix.getValue(),1)+"%",{700,287,68,14},10.f,amber.withAlpha(.8f));
-    text(g,juce::String(character.getValue(),1)+"%",{700,470,68,14},10.f,amber.withAlpha(.8f));
+    g.setColour(cream);g.setFont(look.font(25.f,true,.075f));
+    g.drawText("HALCYON SHIFT",55,28,265,29,juce::Justification::centredLeft,false);
+    g.setColour(amber.withAlpha(.78f));g.setFont(look.font(11.f,true,.11f));
+    g.drawText("PITCH SHIFTER",56,59,190,16,juce::Justification::centredLeft,false);
+    text(g,"PITCH",{412,78,76,20},look.font(15.f,true,.065f));
+    text(g,"IN",{132,109,28,16},look.font(11.f,true,.035f));
+    text(g,"OUT",{168,109,30,16},look.font(11.f,true,.035f));
+    text(g,"MIX",{698,268,72,20},look.font(14.f,true,.045f));
+    text(g,"FORMANT",{117,452,98,20},look.font(14.f,true,.04f));
+    text(g,"CHARACTER",{676,452,116,20},look.font(14.f,true,.04f));
+    text(g,juce::String(mix.getValue(),1)+"%",{700,287,68,14},look.font(10.f,true),amber.withAlpha(.8f));
+    text(g,juce::String(character.getValue(),1)+"%",{700,470,68,14},look.font(10.f,true),amber.withAlpha(.8f));
     // The reference's bottom controls are decorative. Rebuild this plate with
     // the real parameter names and states instead of suggesting fake modes.
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xff252525),0,491,juce::Colour(0xff111111),0,629,false));
     g.fillRect(10,490,880,135);
     g.setColour(juce::Colour(0xff62605c));g.drawHorizontalLine(490,10,890);
-    text(g,"TRANSIENT MODE",{92,505,150,18},13.f);
-    text(g,"FINE",{344,505,70,18},13.f);
-    text(g,"STEREO",{489,505,70,18},13.f);
-    text(g,"BYPASS",{697,505,76,18},13.f);
-    text(g,bypass.getToggleState()?"ON":"OFF",{697,577,76,17},11.f,bypass.getToggleState()?amber:cream.withAlpha(.65f));
-    text(g,formant.getToggleState()?"ON":"OFF",{127,472,78,15},10.f,formant.getToggleState()?amber:cream.withAlpha(.65f));
+    text(g,"TRANSIENT MODE",{92,505,150,18},look.font(13.f,true,.035f));
+    text(g,"FINE",{344,505,70,18},look.font(13.f,true,.035f));
+    text(g,"STEREO",{489,505,70,18},look.font(13.f,true,.035f));
+    text(g,"BYPASS",{697,505,76,18},look.font(13.f,true,.035f));
+    text(g,bypass.getToggleState()?"ON":"OFF",{697,577,76,17},look.font(11.f,true,.035f),bypass.getToggleState()?amber:cream.withAlpha(.65f));
+    text(g,formant.getToggleState()?"ON":"OFF",{127,472,78,15},look.font(10.f,true,.035f),formant.getToggleState()?amber:cream.withAlpha(.65f));
     if (!processor.isAudioConfigurationSupported())
-        text(g,"UNSUPPORTED AUDIO CONFIGURATION",{270,53,230,14},9.f,amber);
-    else if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},10.f,amber);
+        text(g,"UNSUPPORTED AUDIO CONFIGURATION",{270,53,230,14},look.font(9.f,true),amber);
+    else if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},look.font(10.f,true),amber);
     if(advancedOpen) {
         juce::Graphics::ScopedSaveState fadeState(g);
         const juce::Rectangle<float> box(290,75,320,246);
@@ -372,9 +439,9 @@ void HalcyonEditor::paint(juce::Graphics& g) {
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3c3a38),290,75,juce::Colour(0xff1a1a1a),290,321,false));
         g.fillRoundedRectangle(box,8);
         g.setColour(juce::Colour(0xff80756a));g.drawRoundedRectangle(box,8,1);
-        text(g,"ADVANCED",{314,88,272,22},14.f);
-        text(g,"INPUT",{318,112,90,18},12.f);
-        text(g,"OUTPUT",{490,112,90,18},12.f);
+        text(g,"ADVANCED",{314,88,272,22},look.font(14.f,true,.05f));
+        text(g,"INPUT",{318,112,90,18},look.font(12.f,true,.04f));
+        text(g,"OUTPUT",{490,112,90,18},look.font(12.f,true,.04f));
     }
 }
 void HalcyonEditor::timerCallback() {

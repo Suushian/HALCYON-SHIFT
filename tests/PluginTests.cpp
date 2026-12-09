@@ -445,6 +445,49 @@ int main() {
     auto* choice=dynamic_cast<juce::ComboBox*>(find("mode"));assert(choice);
     choice->setSelectedId(3,juce::sendNotificationSync);
     assert(near(param(p,"mode").convertFrom0to1(param(p,"mode").getValue()),2.f));
+    // Embedded typography is used without altering the host's global look
+    // and feel. Tooltip sizing/wrapping must work at each editor edge.
+    {
+        auto& look=dynamic_cast<HalcyonLook&>(editor->getLookAndFeel());
+        assert(look.font(14).getTypefacePtr()->getName().containsIgnoreCase("IBM Plex Sans"));
+        assert(look.font(14,true).getTypefacePtr()->getName().containsIgnoreCase("IBM Plex Sans"));
+        assert(value->getFont().getTypefacePtr()->getName().containsIgnoreCase("IBM Plex Sans"));
+        auto* fine=find("fine");bool embeddedSliderLabel=false;
+        for(auto* child:fine->getChildren())
+            if(auto* label=dynamic_cast<juce::Label*>(child))
+                embeddedSliderLabel=label->getFont().getTypefacePtr()->getName().containsIgnoreCase("IBM Plex Sans");
+        assert(embeddedSliderLabel);
+        juce::TooltipWindow* tooltip=nullptr;
+        for(auto* child:editor->getChildren())
+            if(auto* candidate=dynamic_cast<juce::TooltipWindow*>(child)) tooltip=candidate;
+        assert(tooltip && &tooltip->getLookAndFeel()==&look && !tooltip->isOpaque());
+        const juce::String tip="Stereo width: 0% mono, 100% unchanged, 200% wider. Drag to adjust and double-click to reset.";
+        const juce::Rectangle<int> parent(0,0,765,544);
+        const auto shortBox=look.getTooltipBounds("Load preset.",{300,200},parent);
+        for(auto position : {juce::Point<int>(0,0),{764,0},{0,543},{764,543},{380,270}}) {
+            const auto box=look.getTooltipBounds(tip,position,parent);
+            assert(parent.contains(box) && box.getWidth()<=290 && box.getHeight()>shortBox.getHeight());
+            juce::AttributedString attr;
+            attr.setJustification(juce::Justification::topLeft);attr.setWordWrap(juce::AttributedString::byWord);
+            attr.setLineSpacing(2.f);attr.append(tip,look.font(12.5f),juce::Colours::white);
+            juce::TextLayout layout;layout.createLayout(attr,float(box.getWidth()-28));
+            assert(layout.getHeight()<=float(box.getHeight()-34));
+        }
+        editor->setVisible(true);
+        tooltip->displayTip(editor->localPointToGlobal(juce::Point<int>(300,150)),tip);
+        assert(tooltip->isVisible() && parent.contains(tooltip->getBounds()));
+        juce::Image tooltipImage(juce::Image::ARGB,tooltip->getWidth(),tooltip->getHeight(),true,juce::SoftwareImageType());
+        {juce::Graphics g(tooltipImage);tooltip->paintEntireComponent(g,true);}
+        assert(tooltipImage.getPixelAt(0,0).getAlpha()<200);
+        assert(tooltipImage.getPixelAt(tooltip->getWidth()/2,tooltip->getHeight()/2).getBrightness()<.3f);
+        const auto dir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
+        if(dir.isNotEmpty()) {
+            juce::MemoryOutputStream bytes;juce::PNGImageFormat png;
+            assert(png.writeImageToStream(tooltipImage,bytes));
+            assert(juce::File(dir).getChildFile("tooltip.png").replaceWithData(bytes.getData(),bytes.getDataSize()));
+        }
+        tooltip->hideTip();editor->setVisible(false);
+    }
     // Regression: JUCE image drawing inherits the current Graphics alpha.
     // Translucent hover/tick colours must not make either knob face vanish.
     {

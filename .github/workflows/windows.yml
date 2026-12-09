@@ -26,6 +26,11 @@ jobs:
           foreach ($path in @('build/_deps/signalsmith_stretch-src', 'build/_deps/signalsmith_linear-src', 'build/HalcyonShiftPrecision_artefacts')) {
             if (Test-Path $path) { Write-Host "::error::Unexpected archived engine in product build: $path"; exit 1 }
           }
+      - name: Verify bundled font license
+        shell: pwsh
+        run: |
+          $notice = Get-ChildItem build/HalcyonShift_artefacts/Release/VST3 -Recurse -Filter IBM-Plex-OFL.txt
+          if (-not $notice) { Write-Host "::error::Embedded font license missing from VST3 bundle"; exit 1 }
       - name: Test
         shell: pwsh
         run: |
