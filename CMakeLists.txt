@@ -151,6 +151,8 @@ if(HALCYON_BUILD_PLUGIN)
     URL https://codeload.github.com/juce-framework/JUCE/tar.gz/29396c22c93392d6738e021b83196283d6e4d850
     URL_HASH SHA256=97cc01e0fe15278f6edadc895a3cf0aac2fd98bcd023823384d5ca7025beb91c)
   FetchContent_MakeAvailable(JUCE)
+  juce_add_binary_data(HalcyonVisuals SOURCES
+    plugin/assets/reference-panel.jpg plugin/assets/large-knob.png plugin/assets/small-knob.png)
   juce_add_plugin(HalcyonShift
     COMPANY_NAME "Halcyon Shift"
     PLUGIN_MANUFACTURER_CODE Hcyn
@@ -164,7 +166,7 @@ if(HALCYON_BUILD_PLUGIN)
   target_sources(HalcyonShift PRIVATE plugin/PluginProcessor.cpp plugin/PluginProcessor.h plugin/PluginEditor.cpp plugin/PluginEditor.h)
   target_compile_features(HalcyonShift PRIVATE cxx_std_17)
   target_compile_definitions(HalcyonShift PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-  target_link_libraries(HalcyonShift PRIVATE halcyon_realtime_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  target_link_libraries(HalcyonShift PRIVATE HalcyonVisuals halcyon_realtime_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   # Distinct plugin identity prevents replacing existing projects with an
   # engine that has different sound and much higher latency.
   juce_add_plugin(HalcyonShiftPrecision
@@ -180,7 +182,7 @@ if(HALCYON_BUILD_PLUGIN)
   target_sources(HalcyonShiftPrecision PRIVATE plugin/PluginProcessor.cpp plugin/PluginProcessor.h plugin/PluginEditor.cpp plugin/PluginEditor.h)
   target_compile_features(HalcyonShiftPrecision PRIVATE cxx_std_17)
   target_compile_definitions(HalcyonShiftPrecision PUBLIC HALCYON_PRECISION_ENGINE=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-  target_link_libraries(HalcyonShiftPrecision PRIVATE halcyon_precision_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  target_link_libraries(HalcyonShiftPrecision PRIVATE HalcyonVisuals halcyon_precision_pitch juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   if(BUILD_TESTING)
     juce_add_console_app(precision_plugin_tests PRODUCT_NAME "Halcyon Precision Plugin Tests")
     target_sources(precision_plugin_tests PRIVATE tests/PluginTests.cpp)

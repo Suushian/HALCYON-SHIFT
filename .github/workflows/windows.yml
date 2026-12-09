@@ -25,12 +25,20 @@ jobs:
             Write-Host "::error::plugin_stress exit $stressCode"
             exit $stressCode
           }
+          New-Item -ItemType Directory -Path ui-snapshots -Force | Out-Null
+          $env:HALCYON_UI_SNAPSHOT_DIR = (Resolve-Path ui-snapshots).Path
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath test-log.txt
           $code = $LASTEXITCODE
           if ($code -ne 0) {
             Get-Content test-log.txt | Select-Object -Last 60 | ForEach-Object { Write-Host "::error::$($_)" }
             exit $code
           }
+      - name: Upload visual test snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: halcyon-ui-snapshots
+          path: ui-snapshots/*.png
+          if-no-files-found: error
       - name: Upload development plugin
         uses: actions/upload-artifact@v4
         with:

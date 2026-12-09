@@ -293,5 +293,47 @@ int main() {
         assert(recovered>1);
     }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-    assert(editor && editor->getWidth()==760 && editor->getHeight()==520);
+    assert(editor && editor->getWidth()==900 && editor->getHeight()==640);
+    auto find = [&](const char* id) { auto* c=editor->findChildWithID(id); assert(c); return c; };
+    for (const char* id : {"pitch", "pitch_value", "fine", "mix", "character", "formant",
+                           "stereo_width", "mode", "bypass", "stereo_link", "input", "output",
+                           "preset_load", "preset_save", "advanced"}) (void)find(id);
+    auto* advancedButton=dynamic_cast<juce::TextButton*>(find("advanced")); assert(advancedButton);
+    assert(!find("input")->isVisible() && !find("output")->isVisible() && !find("stereo_link")->isVisible());
+    assert(find("pitch")->isVisible() && find("pitch_value")->isVisible());
+    advancedButton->onClick();
+    assert(find("input")->isVisible() && find("output")->isVisible() && find("stereo_link")->isVisible());
+    assert(!find("pitch")->isVisible() && find("pitch_value")->isVisible());
+    advancedButton->onClick();
+    assert(find("pitch")->isVisible() && !find("input")->isVisible());
+    auto* value=dynamic_cast<juce::Label*>(find("pitch_value"));assert(value);
+    set(p,"pitch",3); assert(value->getText()=="+3 st");
+    value->setText("-5 st",juce::sendNotificationSync);
+    assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
+    auto* formantButton=dynamic_cast<juce::ToggleButton*>(find("formant"));assert(formantButton);
+    formantButton->setToggleState(false,juce::sendNotificationSync);
+    assert(near(param(p,"formant").getValue(),0.f));
+    auto* bypassButton=dynamic_cast<juce::ToggleButton*>(find("bypass"));assert(bypassButton);
+    bypassButton->setToggleState(false,juce::sendNotificationSync);
+    assert(near(param(p,"bypass").getValue(),0.f));
+    auto* choice=dynamic_cast<juce::ComboBox*>(find("mode"));assert(choice);
+    choice->setSelectedId(3,juce::sendNotificationSync);
+    assert(near(param(p,"mode").convertFrom0to1(param(p,"mode").getValue()),2.f));
+    // Render to an offscreen image to exercise the embedded assets and the
+    // full look-and-feel, without requiring a host window or desktop capture.
+    juce::Image snapshot(juce::Image::ARGB,900,640,true);
+    juce::Graphics graphics(snapshot);editor->paintEntireComponent(graphics,true);
+    assert(snapshot.getPixelAt(450,80).getAlpha()>0);
+    assert(snapshot.getPixelAt(100,300).getBrightness()>.05f);
+    const auto snapshotDir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
+    if (snapshotDir.isNotEmpty()) {
+        juce::MemoryOutputStream data;juce::PNGImageFormat png;
+        assert(png.writeImageToStream(snapshot,data));
+#if defined(HALCYON_PRECISION_ENGINE)
+        const auto name="precision.png";
+#else
+        const auto name="main.png";
+#endif
+        assert(juce::File(snapshotDir).getChildFile(name).replaceWithData(data.getData(),data.getDataSize()));
+    }
 }
