@@ -149,8 +149,12 @@ void WaveformDisplay::timerCallback() {
 }
 void WaveformDisplay::refresh(double nowMs) {
     halcyon::ui::WaveformHistory::Snapshot next{};
-    const auto current=source.read(next);
+    bool discontinuity=false;
+    const auto current=source.read(next,&discontinuity);
     if (current!=sequence) {
+        if (discontinuity) {
+            sequence=current;cutoffSequence=current;points.fill({});live=false;repaint();return;
+        }
         sequence=current; points=next; lastDataMs=nowMs; live=true;
         // Do not join old audio across a host stop/suspended callback gap.
         if (cutoffSequence!=0) {
@@ -257,7 +261,8 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     pitchValue.setFont(juce::Font(25.f));pitchValue.setJustificationType(juce::Justification::centred);
     pitchValue.setEditable(true,true,false);pitchValue.setTooltip("Click and type a semitone value from -12 to +12.");
     pitchValue.onTextChange=[this] {
-        auto v=pitchValue.getText().trim().upToFirstOccurrenceOf("st",false,true).trim();
+        auto v=pitchValue.getText().trim();
+        if (v.endsWithIgnoreCase("st")) v=v.dropLastCharacters(2).trim();
         const auto str=v.toStdString();
         const char* first=str.data();const char* last=first+str.size();
         if(first!=last && *first=='+') {
@@ -357,7 +362,9 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     text(g,"BYPASS",{697,505,76,18},13.f);
     text(g,bypass.getToggleState()?"ON":"OFF",{697,577,76,17},11.f,bypass.getToggleState()?amber:cream.withAlpha(.65f));
     text(g,formant.getToggleState()?"ON":"OFF",{127,472,78,15},10.f,formant.getToggleState()?amber:cream.withAlpha(.65f));
-    if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},10.f,amber);
+    if (!processor.isAudioConfigurationSupported())
+        text(g,"UNSUPPORTED AUDIO CONFIGURATION",{270,53,230,14},9.f,amber);
+    else if(engineWarnings>0) text(g,"ENGINE WARNINGS: "+juce::String(engineWarnings),{295,53,178,14},10.f,amber);
     if(advancedOpen) {
         juce::Graphics::ScopedSaveState fadeState(g);
         const juce::Rectangle<float> box(290,75,320,246);
@@ -388,6 +395,10 @@ void HalcyonEditor::timerCallback() {
     outMeter=std::max(peak,outMeter*decay);
     if(inMeter<1.e-6f) inMeter=0;
     if(outMeter<1.e-6f) outMeter=0;
+    const bool configurationSupported=processor.isAudioConfigurationSupported();
+    if (lastConfigurationSupported!=configurationSupported) {
+        lastConfigurationSupported=configurationSupported;repaintDesign(270,51,230,16);
+    }
     const auto warnings=processor.getEngineDiagnosticCount();
     if (warnings!=engineWarnings) { engineWarnings=warnings;repaintDesign(295,51,180,16); }
     if (oldIn!=inMeter || oldOut!=outMeter) repaintDesign(137,132,55,133);

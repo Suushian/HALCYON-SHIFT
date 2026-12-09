@@ -293,6 +293,70 @@ int main() {
         }
         assert(recovered>1);
     }
+    // Unsupported rates do not throw through the host ABI or silently use
+    // the wrong rate: output is silent and a visible diagnostic is available.
+    {
+        HalcyonProcessor config;config.setPlayConfigDetails(2,2,48000,128);
+        for(double rate : {384000.0,7999.0,std::numeric_limits<double>::quiet_NaN()}) {
+            config.prepareToPlay(rate,128);
+            assert(!config.isAudioConfigurationSupported() && config.getLatencySamples()==0);
+            juce::AudioBuffer<float> data(2,128);
+            for(int ch=0;ch<2;++ch)for(int i=0;i<128;++i)data.setSample(ch,i,.5f);
+            config.processBlock(data,midi);
+            for(int ch=0;ch<2;++ch)for(int i=0;i<128;++i)assert(data.getSample(ch,i)==0);
+        }
+        config.prepareToPlay(48000,128);
+        assert(config.isAudioConfigurationSupported() && config.getLatencySamples()>0);
+    }
+    // A short impulse must not be lost between UI meter polls.
+    {
+        HalcyonProcessor meter;meter.setPlayConfigDetails(1,1,48000,128);
+        set(meter,"mix",0);meter.prepareToPlay(48000,128);
+        juce::AudioBuffer<float> signal(1,1);signal.setSample(0,0,.75f);meter.processBlock(signal,midi);
+        juce::AudioBuffer<float> silence(1,128);
+        const int blocks=(meter.getLatencySamples()+512)/128;
+        for(int i=0;i<blocks;++i){silence.clear();meter.processBlock(silence,midi);}
+        assert(near(meter.takeInputPeak(),.75f));
+        assert(near(meter.takeOutputPeak(),.75f));
+        assert(meter.takeInputPeak()==0 && meter.takeOutputPeak()==0);
+    }
+    // If a host delivers fewer channels than configured, missing channels are
+    // silence and still advance through all DSP/delay state. Compare against
+    // a conforming stereo buffer containing an explicit silent right channel.
+    {
+        HalcyonProcessor partial, reference;
+        for(auto* q : {&partial,&reference}) {
+            q->setPlayConfigDetails(2,2,8000,128);
+            set(*q,"pitch",0);set(*q,"character",0);set(*q,"mix",100);set(*q,"stereo_width",0);
+            q->prepareToPlay(8000,128);
+        }
+        constexpr int n=80;
+        for(int block=0;block<300;++block) {
+            const bool missing=block>=60 && block<240;
+            juce::AudioBuffer<float> actual(missing?1:2,n), expected(2,n);
+            for(int i=0;i<n;++i) {
+                const int t=block*n+i;
+                const float left=.2f*std::sin(float(t)*.07f);
+                const float right=missing ? 0.f : .15f*std::cos(float(t)*.11f);
+                actual.setSample(0,i,left);expected.setSample(0,i,left);expected.setSample(1,i,right);
+                if(!missing)actual.setSample(1,i,right);
+            }
+            partial.processBlock(actual,midi);reference.processBlock(expected,midi);
+            for(int ch=0;ch<actual.getNumChannels();++ch)for(int i=0;i<n;++i)
+                assert(std::abs(actual.getSample(ch,i)-expected.getSample(ch,i))<1e-6f);
+        }
+    }
+    // Reset/reprepare markers immediately clear the waveform rather than
+    // displaying old audio as live on a new timeline.
+    {
+        halcyon::ui::WaveformHistory history;history.prepare(160);
+        WaveformDisplay display(history);display.setSize(242,68);
+        display.refresh(100);assert(!display.isLive());
+        history.push(.5f,-.5f,2);display.refresh(110);assert(display.isLive());
+        history.clear();display.refresh(120);assert(!display.isLive());
+        history.push(.5f,-.5f,2);display.refresh(130);assert(display.isLive());
+        history.prepare(48000);display.refresh(140);assert(!display.isLive());
+    }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     assert(editor && editor->getWidth()==765 && editor->getHeight()==544);
     auto find = [&](const char* id) { auto* c=editor->findChildWithID(id); assert(c); return c; };
@@ -319,7 +383,7 @@ int main() {
     assert(std::abs(animatedPitch->visualPosition()-target)<1.e-6f);
     assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
     // Invalid numeric entries must not silently become zero.
-    for(const char* invalid : {"++5", "+-5", "-", "9999999999999999999999999", "text"}) {
+    for(const char* invalid : {"++5", "+-5", "-", "9999999999999999999999999", "text", "3stuffs", "2 st extra"}) {
         value->setText(invalid,juce::sendNotificationSync);
         assert(near(param(p,"pitch").convertFrom0to1(param(p,"pitch").getValue()),-5.f));
         assert(value->getText()=="-5 st");

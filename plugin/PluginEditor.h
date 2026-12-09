@@ -94,7 +94,7 @@ private:
     juce::TooltipWindow tooltips{this, 600};
     float inMeter = 0.0f, outMeter = 0.0f;
     unsigned engineWarnings = 0;
-    bool lastFormantState = false, lastBypassState = false;
+    bool lastFormantState = false, lastBypassState = false, lastConfigurationSupported = false;
     double lastFrameMs = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonEditor)
 };

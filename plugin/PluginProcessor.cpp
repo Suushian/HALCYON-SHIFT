@@ -54,7 +54,18 @@ bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
         && in == layout.getMainOutputChannelSet();
 }
 void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
-    if (!std::isfinite(sampleRate) || sampleRate <= 0.0) sampleRate = 48000.0;
+    // An unsupported host rate/layout must not throw across the plug-in ABI,
+    // nor be silently processed at a different rate. Silence and report it.
+    const int channels = getTotalNumInputChannels();
+    if (!std::isfinite(sampleRate) || sampleRate < 8000.0 || sampleRate > 192000.0 || channels < 1 || channels > 2) {
+        configurationSupported.store(false, std::memory_order_relaxed);
+        delayLength = preparedChannels = 0;
+        inputPeak.clear(); outputPeak.clear(); waveform.clear();
+        setLatencySamples(0); tailSeconds.store(0.0, std::memory_order_relaxed);
+        return;
+    }
+    preparedChannels = channels;
+    inputPeak.clear(); outputPeak.clear();
     waveform.prepare(sampleRate);
     resetRequested.store(false, std::memory_order_release);
     inputGain.reset(sampleRate, 0.01);
@@ -81,7 +92,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     tailSeconds.store(0.5 + double(delay) / sampleRate, std::memory_order_relaxed);
     delayLength = delay + 1; delayWrite = 0;
     for (int ch=0; ch<2; ++ch) {
-        if (ch < getTotalNumInputChannels()) {
+        if (ch < preparedChannels) {
             rawDelay[ch].assign(static_cast<size_t>(delayLength), 0.0f);
             trimDelay[ch].assign(static_cast<size_t>(delayLength), 0.0f);
         } else {
@@ -89,6 +100,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
             std::vector<float>().swap(trimDelay[ch]);
         }
     }
+    configurationSupported.store(true, std::memory_order_relaxed);
 }
 void HalcyonProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     render(buffer, false);
@@ -121,8 +133,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         mixValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(mix->load(), 100.0f) / 100.0f));
         characterValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
         widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
-        inputPeak.store(0.0f, std::memory_order_relaxed);
-        outputPeak.store(0.0f, std::memory_order_relaxed);
+        inputPeak.clear(); outputPeak.clear(); waveform.clear();
     }
     transientMode.setMode(safeMode(mode->load()));
     const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels(), 2);
@@ -132,8 +143,8 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         const int count = juce::jmin(chunkSize, buffer.getNumSamples()-start);
         for (int i=0; i<count; ++i) {
             const float gain = inputGain.getNextValue();
-            for (int ch=0; ch<channels; ++ch) {
-                const float raw = halcyon::safeAudioSample(buffer.getSample(ch,start+i));
+            for (int ch=0; ch<preparedChannels; ++ch) {
+                const float raw = ch < channels ? halcyon::safeAudioSample(buffer.getSample(ch,start+i)) : 0.f;
                 rawBuffer[ch][i] = raw; trimBuffer[ch][i] = halcyon::safeAudioSample(raw * gain);
                 inPeak = std::max(inPeak, std::abs(raw));
             }
@@ -149,29 +160,31 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
             const float dryBypass = bypassMix.getNextValue();
             const int read = (delayWrite + 1) % delayLength;
             float wetFrame[2]{};
-            for (int ch=0; ch<channels; ++ch) {
+            for (int ch=0; ch<preparedChannels; ++ch) {
                 rawDelay[ch][delayWrite]=rawBuffer[ch][i];
                 trimDelay[ch][delayWrite]=trimBuffer[ch][i];
                 const float wet = finiteOr(wetBuffer[ch][i],0.0f);
                 wetFrame[ch] = characterStage.process(wet, colour, ch);
             }
-            if (channels > 0) transientMode.process(wetFrame[0], wetFrame[1], channels);
-            if (channels == 2) halcyon::applyStereoWidth(wetFrame[0], wetFrame[1], width);
+            transientMode.process(wetFrame[0], wetFrame[1], preparedChannels);
+            if (preparedChannels == 2) halcyon::applyStereoWidth(wetFrame[0], wetFrame[1], width);
             float waveformFrame[2]{};
-            for (int ch=0; ch<channels; ++ch) {
+            for (int ch=0; ch<preparedChannels; ++ch) {
                 const float raw = rawDelay[ch][read], dry = trimDelay[ch][read];
                 const float processed = (dry*(1.0f-blend)+wetFrame[ch]*blend)*outGain;
                 const float sample = finiteOr(processed*(1.0f-dryBypass)+raw*dryBypass,0.0f);
-                outPeak = std::max(outPeak, std::abs(sample));
-                buffer.setSample(ch,start+i,sample);
-                waveformFrame[ch] = sample;
+                if (ch < channels) {
+                    outPeak = std::max(outPeak, std::abs(sample));
+                    buffer.setSample(ch,start+i,sample);
+                    waveformFrame[ch] = sample;
+                }
             }
             waveform.push(waveformFrame[0], waveformFrame[1], channels);
             delayWrite = read;
         }
     }
-    inputPeak.store(inPeak,std::memory_order_relaxed);
-    outputPeak.store(outPeak,std::memory_order_relaxed);
+    inputPeak.add(inPeak);
+    outputPeak.add(outPeak);
 }
 juce::AudioProcessorEditor* HalcyonProcessor::createEditor() {
     return new HalcyonEditor(*this);

@@ -5,6 +5,7 @@
 #include "dsp/TransientMode.h"
 #include "dsp/Character.h"
 #include "ui/WaveformHistory.h"
+#include "ui/PeakMeter.h"
 #include <array>
 #include <vector>
 
@@ -42,9 +43,10 @@ public:
     bool applyPresetData(const void* data, int size);
     juce::AudioProcessorValueTreeState& getParametersState() noexcept { return parameters; }
     unsigned getEngineDiagnosticCount() const noexcept { return pitchEngine.diagnosticCount(); }
-    float takeInputPeak() noexcept { return inputPeak.exchange(0.0f, std::memory_order_relaxed); }
+    float takeInputPeak() noexcept { return inputPeak.take(); }
     const halcyon::ui::WaveformHistory& getWaveformHistory() const noexcept { return waveform; }
-    float takeOutputPeak() noexcept { return outputPeak.exchange(0.0f, std::memory_order_relaxed); }
+    float takeOutputPeak() noexcept { return outputPeak.take(); }
+    bool isAudioConfigurationSupported() const noexcept { return configurationSupported.load(std::memory_order_relaxed); }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
@@ -68,9 +70,10 @@ private:
     static constexpr int chunkSize = 512;
     std::array<std::array<float, chunkSize>, 2> rawBuffer{}, trimBuffer{}, wetBuffer{};
     std::array<std::vector<float>, 2> rawDelay, trimDelay;
-    int delayWrite = 0, delayLength = 0;
+    int delayWrite = 0, delayLength = 0, preparedChannels = 0;
     halcyon::ui::WaveformHistory waveform;
-    std::atomic<float> inputPeak{0.0f}, outputPeak{0.0f};
+    halcyon::ui::PeakMeter inputPeak, outputPeak;
+    std::atomic<bool> configurationSupported{false};
     std::atomic<bool> resetRequested{false};
     std::atomic<double> tailSeconds{0.5};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonProcessor)
