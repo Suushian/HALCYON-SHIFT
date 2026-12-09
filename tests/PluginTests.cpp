@@ -346,9 +346,13 @@ int main() {
         assert(std::abs(snapshot.getPixelAt(449,y).getBrightness()-snapshot.getPixelAt(452,y).getBrightness())<.09f);
     // Parent-space transform must preserve pointer hit-testing at the scaled centre.
     auto* mixControl=find("mix");
-    const auto mixCentre=mixControl->localPointToGlobal(mixControl->getLocalBounds().getCentre());
-    const auto editorPoint=editor->getLocalPoint(nullptr,mixCentre);
-    assert(editor->getComponentAt(editorPoint)==mixControl || mixControl->isParentOf(editor->getComponentAt(editorPoint)));
+    // The offscreen editor starts hidden; getComponentAt ignores hidden roots.
+    editor->setVisible(true);
+    const auto editorPoint=editor->getLocalPoint(mixControl,mixControl->getLocalBounds().getCentre());
+    assert(editorPoint == juce::Point<int>(624,174));
+    auto* hit=editor->getComponentAt(editorPoint);
+    assert(hit==mixControl || mixControl->isParentOf(hit));
+    editor->setVisible(false);
     const auto snapshotDir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
     if (snapshotDir.isNotEmpty()) {
         juce::MemoryOutputStream data;juce::PNGImageFormat png;
