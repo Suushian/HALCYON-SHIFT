@@ -11,7 +11,15 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -A x64 -DHALCYON_BUILD_PLUGIN=ON
       - name: Build
-        run: cmake --build build --config Release --parallel 2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cmake --build build --config Release --parallel 2 2>&1 | Tee-Object -FilePath plugin-build-log.txt
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content plugin-build-log.txt | Select-String -Pattern 'error|fatal' | Select-Object -Last 20 | ForEach-Object { Write-Host "::error::$($_.Line)" }
+            exit $code
+          }
       - name: Test
         shell: pwsh
         run: |

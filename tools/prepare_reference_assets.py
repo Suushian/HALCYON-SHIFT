@@ -14,8 +14,8 @@ box = tuple(round(v * scale) for v in (243, 150, 1325, 919))
 panel = source.crop(box).convert("RGB").resize((900, 640), Image.Resampling.LANCZOS)
 out = root / "plugin/assets"
 out.mkdir(parents=True, exist_ok=True)
-panel.save(out / "reference-panel.jpg", quality=94, subsampling=0, optimize=True)
-for name, cx, cy, radius in (("large-knob", 450, 222, 97), ("small-knob", 166, 389, 47)):
+panel.save(out / "reference_panel.jpg", quality=94, subsampling=0, optimize=True)
+for name, cx, cy, radius in (("large_knob", 450, 222, 97), ("small_knob", 166, 389, 47)):
     size = 2 * radius
     image = panel.crop((cx-radius, cy-radius, cx+radius, cy+radius)).convert("RGBA")
     mask = Image.new("L", (size*4, size*4), 0)

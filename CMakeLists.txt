@@ -152,7 +152,7 @@ if(HALCYON_BUILD_PLUGIN)
     URL_HASH SHA256=97cc01e0fe15278f6edadc895a3cf0aac2fd98bcd023823384d5ca7025beb91c)
   FetchContent_MakeAvailable(JUCE)
   juce_add_binary_data(HalcyonVisuals SOURCES
-    plugin/assets/reference-panel.jpg plugin/assets/large-knob.png plugin/assets/small-knob.png)
+    plugin/assets/reference_panel.jpg plugin/assets/large_knob.png plugin/assets/small_knob.png)
   juce_add_plugin(HalcyonShift
     COMPANY_NAME "Halcyon Shift"
     PLUGIN_MANUFACTURER_CODE Hcyn
