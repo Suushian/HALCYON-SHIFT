@@ -479,7 +479,7 @@ int main() {
         juce::Image tooltipImage(juce::Image::ARGB,tooltip->getWidth(),tooltip->getHeight(),true,juce::SoftwareImageType());
         {juce::Graphics g(tooltipImage);tooltip->paintEntireComponent(g,true);}
         assert(tooltipImage.getPixelAt(0,0).getAlpha()<200);
-        assert(tooltipImage.getPixelAt(tooltip->getWidth()/2,tooltip->getHeight()/2).getBrightness()<.3f);
+        assert(tooltipImage.getPixelAt(tooltip->getWidth()-7,tooltip->getHeight()/2).getBrightness()<.3f);
         const auto dir=juce::SystemStats::getEnvironmentVariable("HALCYON_UI_SNAPSHOT_DIR",{});
         if(dir.isNotEmpty()) {
             juce::MemoryOutputStream bytes;juce::PNGImageFormat png;
