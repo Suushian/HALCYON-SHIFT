@@ -34,3 +34,14 @@ python prototypes/pitch_quality_probe.py build-dsp/pitch_render > pitch-quality.
 ```
 
 روی Windows مسیر executable معمولاً `build-dsp/Release/pitch_render.exe` است. ستون residual، نسبت توان بیرون از نوارهای ±4 Hz اطراف فرکانس‌های مورد انتظار به توان کل خروجی است، در ثانیهٔ سوم رندر با پنجرهٔ Hann. عدد منفی‌تر فقط در همین معیار به معنی انرژی کمتر بیرون آن نوارهاست، نه کیفیت شنیداری بهتر؛ مدولاسیون، تغییر فرکانس و خطای کوک هم می‌توانند در residual شمرده شوند. این آزمون PCM16 و موتور مستقل را می‌سنجد، نه مسیر پلاگین، automation، Formant، استریو، transient یا latency واقعی. [نتیجهٔ اکتشافی](../reports/pitch-quality-synthetic.csv) نمونه‌ای از اجراست و نباید جای listening test را بگیرد.
+
+### نمونهٔ پژوهشی جداسازی STN (فقط آفلاین)
+
+`stn_decomposition.py` یک آزمایش NumPy از maskهای نرم سینوسی، transient و noise است، **نه pitch shifter و نه بخشی از VST3**. نسبت به مقاله دو median سادهٔ زمانی/فرکانسی، پنجرهٔ STFT و mask مشترک کانال‌ها به کار می‌رود؛ پیاده‌سازی کامل مقاله یا الگوریتم Waves نیست. در median زمانی فقط frame فعلی و قبلی استفاده می‌شوند، اما خود پنجرهٔ STFT تأخیر دارد؛ این تابع فایل را کامل در حافظه پردازش می‌کند و برای callback مناسب نیست. فقط بازترکیب بدون تغییر شاخه‌ها تست شده؛ تخصیص درست مؤلفه‌ها یا کیفیت بعد از pitch shifting اثبات نشده است.
+
+```sh
+python -m pip install numpy
+python tests/test_stn_decomposition.py
+```
+
+[گزارش تحقیق، نتایج و موانع اتصال](../reports/soundshifter-research-stn.md) را ببینید. نمونه‌های وکال، ساز، درام و موسیقی واقعی برای مقایسهٔ شنیداری لازم‌اند.
