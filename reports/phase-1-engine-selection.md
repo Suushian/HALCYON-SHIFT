@@ -49,6 +49,6 @@
 
 ## نتیجهٔ آزمون‌ها و ادامه
 
-Linux Release: ۲۳/۲۳ CTest؛ تست‌های جدید انتخاب و sweep با ASan/UBSan موفق؛ Python STN سه تست موفق. نتیجهٔ Windows CI باید برای commit این تغییر جداگانه بررسی شود. نسخهٔ اصلاح‌شده همچنان توسعه‌ای است.
+Linux Release: ۲۳/۲۳ CTest؛ تست‌های جدید انتخاب و sweep با ASan/UBSan موفق؛ Python STN سه تست موفق. [Windows CI](https://github.com/Suushian/HALCYON-SHIFT/actions/runs/48378686205) برای کد commit `fcb6b90` در هر دو job پلاگین و DSP موفق شد. این نتیجه جایگزین آزمون واقعی FL Studio نیست و نسخهٔ اصلاح‌شده همچنان توسعه‌ای است.
 
 برای تکمیل فاز، کاربر باید روی نسخهٔ جدید و فایل‌های مناسب مقایسهٔ گوش‌دادنی و تست FL Studio را انجام دهد؛ راهنمای موجود در `reports/fl-studio-validation.md` و ابزار کور در `prototypes/README.md` هستند. پس از نتیجهٔ واقعی، می‌توان سیاست حالت، latency و ادغام داخل VST3 اصلی را با تست‌های state و PDC نهایی کرد.
