@@ -135,6 +135,11 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
         inputPeak.clear(); outputPeak.clear(); waveform.clear();
     }
+    const bool captureWaveform=waveformViewers.load(std::memory_order_acquire)>0;
+    if (captureWaveform) {
+        const auto generation=waveformGeneration.load(std::memory_order_acquire);
+        if (generation!=seenWaveformGeneration) { waveform.clear(); seenWaveformGeneration=generation; }
+    }
     transientMode.setMode(safeMode(mode->load()));
     const int channels = juce::jmin(buffer.getNumChannels(), getTotalNumInputChannels(), 2);
     float inPeak = 0.0f, outPeak = 0.0f;
@@ -158,7 +163,8 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
             const float width = widthValue.getNextValue();
             const float outGain = outputGain.getNextValue();
             const float dryBypass = bypassMix.getNextValue();
-            const int read = (delayWrite + 1) % delayLength;
+            const int next = delayWrite + 1;
+            const int read = next == delayLength ? 0 : next;
             float wetFrame[2]{};
             for (int ch=0; ch<preparedChannels; ++ch) {
                 rawDelay[ch][delayWrite]=rawBuffer[ch][i];
@@ -179,7 +185,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
                     waveformFrame[ch] = sample;
                 }
             }
-            waveform.push(waveformFrame[0], waveformFrame[1], channels);
+            if (captureWaveform) waveform.push(waveformFrame[0], waveformFrame[1], channels);
             delayWrite = read;
         }
     }

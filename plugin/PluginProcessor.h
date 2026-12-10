@@ -14,7 +14,7 @@ class HalcyonProcessor final : public juce::AudioProcessor {
 public:
     HalcyonProcessor();
     const juce::String getName() const override {
-        return "Halcyon Shift Development";
+        return "HALCYON SHIFT";
     }
     void prepareToPlay(double sampleRate, int maxBlockSize) override;
     void releaseResources() override {}
@@ -45,6 +45,13 @@ public:
     unsigned getEngineDiagnosticCount() const noexcept { return pitchEngine.diagnosticCount(); }
     float takeInputPeak() noexcept { return inputPeak.take(); }
     const halcyon::ui::WaveformHistory& getWaveformHistory() const noexcept { return waveform; }
+    // Editors attach/detach on the message thread. The callback remains the
+    // sole waveform writer and skips capture when no editor is alive.
+    void waveformViewerOpened() noexcept {
+        if (waveformViewers.fetch_add(1, std::memory_order_acq_rel)==0)
+            waveformGeneration.fetch_add(1, std::memory_order_release);
+    }
+    void waveformViewerClosed() noexcept { waveformViewers.fetch_sub(1, std::memory_order_acq_rel); }
     float takeOutputPeak() noexcept { return outputPeak.take(); }
     bool isAudioConfigurationSupported() const noexcept { return configurationSupported.load(std::memory_order_relaxed); }
 
@@ -72,6 +79,9 @@ private:
     std::array<std::vector<float>, 2> rawDelay, trimDelay;
     int delayWrite = 0, delayLength = 0, preparedChannels = 0;
     halcyon::ui::WaveformHistory waveform;
+    static_assert(std::atomic<unsigned>::is_always_lock_free, "waveform viewer state must not lock");
+    std::atomic<unsigned> waveformViewers{0}, waveformGeneration{0};
+    unsigned seenWaveformGeneration = 0;
     halcyon::ui::PeakMeter inputPeak, outputPeak;
     std::atomic<bool> configurationSupported{false};
     std::atomic<bool> resetRequested{false};

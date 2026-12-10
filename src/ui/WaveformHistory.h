@@ -52,6 +52,7 @@ public:
     }
     // Oldest to newest, left padded with silence. A concurrently overwritten
     // slot is safely replaced with silence rather than blocking the callback.
+    std::uint64_t currentSequence() const noexcept { return published_.load(std::memory_order_acquire); }
     std::uint64_t read(Snapshot& result, bool* discontinuity = nullptr) const noexcept {
         result.fill({});
         const auto end = published_.load(std::memory_order_acquire);

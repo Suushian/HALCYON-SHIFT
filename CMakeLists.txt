@@ -111,6 +111,9 @@ if(HALCYON_BUILD_DSP_PROTOTYPES OR HALCYON_BUILD_PLUGIN)
     endif()
     target_compile_features(${tool} PRIVATE cxx_std_17)
   endforeach()
+  add_executable(waveform_overhead_benchmark prototypes/WaveformOverheadBenchmark.cpp)
+  target_include_directories(waveform_overhead_benchmark PRIVATE src)
+  target_compile_features(waveform_overhead_benchmark PRIVATE cxx_std_17)
   add_executable(selectable_benchmark prototypes/SelectableBenchmark.cpp)
   target_link_libraries(selectable_benchmark PRIVATE halcyon_selectable_pitch)
   add_executable(bank_reference_render prototypes/BankReferenceRender.cpp)
@@ -214,10 +217,10 @@ if(HALCYON_BUILD_PLUGIN)
     plugin/assets/reference_panel.jpg plugin/assets/large_knob.png plugin/assets/small_knob.png
     plugin/assets/fonts/IBMPlexSans_Regular.ttf plugin/assets/fonts/IBMPlexSans_Medium.ttf)
   juce_add_plugin(HalcyonShift
-    COMPANY_NAME "Halcyon Shift"
+    COMPANY_NAME "SUSHIAN"
     PLUGIN_MANUFACTURER_CODE Hcyn
     PLUGIN_CODE Hshf
-    PRODUCT_NAME "Halcyon Shift Development"
+    PRODUCT_NAME "HALCYON SHIFT"
     FORMATS VST3
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE

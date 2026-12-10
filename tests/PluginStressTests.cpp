@@ -42,9 +42,14 @@ int main() {
         HalcyonProcessor p;
         p.setPlayConfigDetails(channels,channels,double(rate),128);
         p.prepareToPlay(rate,128);
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
         long long processed=0;
         double elapsed=0,worst=0;
         for(int step=0; step<240; ++step) {
+            // Cover audio capture both with and without a live editor. Editor
+            // creation/destruction itself is intentionally outside tracking.
+            if(step==120) editor.reset();
+            if(step==180) editor.reset(p.createEditor());
             const int count=sizes[step%8];
             // Parameter updates intentionally precede processing, as expected by
             // this engine's per-block snapshot contract.

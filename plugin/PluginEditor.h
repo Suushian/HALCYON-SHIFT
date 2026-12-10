@@ -90,7 +90,7 @@ private:
     juce::ComboBox mode;
     AnimatedToggle formant, bypass, stereoLink;
     AnimatedButton loadPreset{"LOAD"}, savePreset{"SAVE"}, advanced{"ADVANCED"};
-    juce::Label presetStatus, pitchValue;
+    juce::Label presetStatus, pitchValue, creatorCredit;
     std::unique_ptr<juce::FileChooser> presetChooser;
     bool presetDialogOpen = false, advancedOpen = false;
     using SliderAttach = juce::AudioProcessorValueTreeState::SliderAttachment;

@@ -22,6 +22,7 @@ static void set(HalcyonProcessor& p, const char* id, float value) {
 int main() {
     juce::ScopedJuceInitialiser_GUI gui;
     HalcyonProcessor p;
+    assert(p.getName()=="HALCYON SHIFT");
     p.setPlayConfigDetails(2,2,48000,128);
     set(p,"mix",0); set(p,"character",0);
     p.prepareToPlay(48000,128);
@@ -357,12 +358,53 @@ int main() {
         history.push(.5f,-.5f,2);display.refresh(130);assert(display.isLive());
         history.prepare(48000);display.refresh(140);assert(!display.isLive());
     }
+    // Waveform capture must stop with no editor, resume cleanly, support
+    // multiple editors, and never alter the audio stream.
+    {
+        HalcyonProcessor observed, reference;
+        for(auto* q : {&observed,&reference}) {
+            q->setPlayConfigDetails(2,2,8000,128);
+            set(*q,"pitch",3);set(*q,"character",25);q->prepareToPlay(8000,128);
+        }
+        halcyon::ui::WaveformHistory::Snapshot history{};
+        auto seq=observed.getWaveformHistory().currentSequence();
+        int position=0;
+        auto process=[&](int blocks) {
+            for(int b=0;b<blocks;++b) {
+                juce::AudioBuffer<float> a(2,128),r(2,128);
+                for(int i=0;i<128;++i)for(int ch=0;ch<2;++ch) {
+                    const float sample=.2f*std::sin(float(position+i)*(ch?.09f:.06f));
+                    a.setSample(ch,i,sample);r.setSample(ch,i,sample);
+                }
+                observed.processBlock(a,midi);reference.processBlock(r,midi);
+                for(int ch=0;ch<2;++ch)for(int i=0;i<128;++i)
+                    assert(std::abs(a.getSample(ch,i)-r.getSample(ch,i))<1e-6f);
+                position+=128;
+            }
+        };
+        process(10);assert(observed.getWaveformHistory().currentSequence()==seq);
+        auto first=std::unique_ptr<juce::AudioProcessorEditor>(observed.createEditor());
+        process(15);const auto firstSeq=observed.getWaveformHistory().read(history);assert(firstSeq>seq);
+        auto second=std::unique_ptr<juce::AudioProcessorEditor>(observed.createEditor());
+        first.reset();process(10);
+        const auto secondSeq=observed.getWaveformHistory().read(history);assert(secondSeq>firstSeq);
+        second.reset();process(10);
+        assert(observed.getWaveformHistory().currentSequence()==secondSeq);
+        auto reopened=std::unique_ptr<juce::AudioProcessorEditor>(observed.createEditor());
+        auto* display=dynamic_cast<WaveformDisplay*>(reopened->findChildWithID("waveform"));assert(display);
+        display->refresh(100);assert(!display->isLive()); // no stale history
+        process(1);display->refresh(120);assert(display->isLive());
+        observed.getWaveformHistory().read(history);
+        for(std::size_t i=0;i<history.size()-4;++i) assert(history[i].minimum==0 && history[i].maximum==0);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     assert(editor && editor->getWidth()==765 && editor->getHeight()==544);
     auto find = [&](const char* id) { auto* c=editor->findChildWithID(id); assert(c); return c; };
     for (const char* id : {"pitch", "pitch_value", "fine", "mix", "character", "formant",
                            "stereo_width", "mode", "bypass", "stereo_link", "input", "output",
-                           "preset_load", "preset_save", "advanced", "waveform"}) (void)find(id);
+                           "preset_load", "preset_save", "advanced", "waveform", "creator_credit"}) (void)find(id);
+    auto* credit=dynamic_cast<juce::Label*>(find("creator_credit"));
+    assert(credit && credit->getText()=="BY SUSHIAN" && credit->isVisible());
     auto* advancedButton=dynamic_cast<juce::TextButton*>(find("advanced")); assert(advancedButton);
     assert(!find("input")->isVisible() && !find("output")->isVisible() && !find("stereo_link")->isVisible());
     assert(find("pitch")->isVisible() && find("pitch_value")->isVisible());

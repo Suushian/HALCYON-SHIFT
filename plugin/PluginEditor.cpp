@@ -190,7 +190,8 @@ void HalcyonLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, boo
     g.fillEllipse(cx-radius,cy-radius,radius*2,radius*2);
 }
 
-WaveformDisplay::WaveformDisplay(const halcyon::ui::WaveformHistory& history) : source(history) {
+WaveformDisplay::WaveformDisplay(const halcyon::ui::WaveformHistory& history)
+    : source(history), sequence(history.currentSequence()) {
     setComponentID("waveform");
     setTitle("Live output waveform");
     setInterceptsMouseClicks(false, false);
@@ -312,6 +313,14 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     advanced.setTooltip("Show input, output and Stereo Link controls.");
     advanced.onClick=[this]{setAdvanced(!advancedOpen);};
     addAndMakeVisible(loadPreset);addAndMakeVisible(savePreset);addAndMakeVisible(advanced);
+    creatorCredit.setComponentID("creator_credit");
+    creatorCredit.setTitle("Created by SUSHIAN");
+    creatorCredit.setText("BY SUSHIAN",juce::dontSendNotification);
+    creatorCredit.setColour(juce::Label::textColourId,cream.withAlpha(.78f));
+    creatorCredit.setFont(look.font(11.f,true,.09f));
+    creatorCredit.setJustificationType(juce::Justification::centredLeft);
+    creatorCredit.setInterceptsMouseClicks(false,false);
+    addAndMakeVisible(creatorCredit);
     presetStatus.setColour(juce::Label::textColourId,cream.withAlpha(.8f));
     presetStatus.setFont(look.font(10.f,false,.015f));presetStatus.setJustificationType(juce::Justification::centredRight);
     presetStatus.setText("USER PRESETS",juce::dontSendNotification);addAndMakeVisible(presetStatus);
@@ -357,8 +366,9 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     for(auto* toggle:{&formant,&bypass,&stereoLink}) toggle->synchronise();
     updatePitchText();setAdvanced(false);setSize(765,544);
     lastFrameMs=juce::Time::getMillisecondCounterHiRes();startTimerHz(60);
+    processor.waveformViewerOpened();
 }
-HalcyonEditor::~HalcyonEditor() { stopTimer();setLookAndFeel(nullptr); }
+HalcyonEditor::~HalcyonEditor() { stopTimer();processor.waveformViewerClosed();setLookAndFeel(nullptr); }
 void HalcyonEditor::updatePitchText() {
     const int value=juce::roundToInt(pitch.getValue());
     pitchValue.setText((value>0?"+":"")+juce::String(value)+" st",juce::dontSendNotification);
@@ -379,13 +389,14 @@ void HalcyonEditor::resized() {
     waveform.setBounds(329,398,242,68);
     input.setBounds(318,131,90,105);output.setBounds(490,131,90,105);
     stereoLink.setBounds(333,264,235,32);
+    creatorCredit.setBounds(166,59,130,16);
     presetStatus.setBounds(337,23,182,24);
     loadPreset.setBounds(537,23,61,25);savePreset.setBounds(604,23,61,25);advanced.setBounds(671,23,94,25);
     // Transform in parent coordinates so paint and hit-testing share the same
     // design-space geometry, while retaining readable 85% sizing.
-    const std::array<juce::Component*,17> controls{{&pitch, &pitchValue, &mix, &character,
+    const std::array<juce::Component*,18> controls{{&pitch, &pitchValue, &mix, &character,
                             &formant, &mode, &fine, &stereo, &bypass, &input, &output,
-                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced, &waveform}};
+                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced, &waveform, &creatorCredit}};
     for (auto* component : controls)
         component->setTransform(juce::AffineTransform::scale(designScale));
 }
@@ -414,7 +425,8 @@ void HalcyonEditor::paint(juce::Graphics& g) {
     g.setColour(cream);g.setFont(look.font(25.f,true,.075f));
     g.drawText("HALCYON SHIFT",55,28,265,29,juce::Justification::centredLeft,false);
     g.setColour(amber.withAlpha(.78f));g.setFont(look.font(11.f,true,.11f));
-    g.drawText("PITCH SHIFTER",56,59,190,16,juce::Justification::centredLeft,false);
+    g.drawText("PITCH SHIFTER",56,59,100,16,juce::Justification::centredLeft,false);
+    g.setColour(amber.withAlpha(.35f));g.drawVerticalLine(160,62.f,72.f);
     text(g,"PITCH",{412,78,76,20},look.font(15.f,true,.065f));
     text(g,"IN",{132,109,28,16},look.font(11.f,true,.035f));
     text(g,"OUT",{168,109,30,16},look.font(11.f,true,.035f));

@@ -26,6 +26,16 @@ jobs:
           foreach ($path in @('build/_deps/signalsmith_stretch-src', 'build/_deps/signalsmith_linear-src', 'build/HalcyonShiftPrecision_artefacts')) {
             if (Test-Path $path) { Write-Host "::error::Unexpected archived engine in product build: $path"; exit 1 }
           }
+      - name: Verify VST3 product identity and stable class ID
+        shell: pwsh
+        run: |
+          $manifestFile = Get-ChildItem build/HalcyonShift_artefacts/Release/VST3 -Recurse -Filter moduleinfo.json | Select-Object -First 1
+          if (-not $manifestFile) { Write-Host "::error::VST3 module manifest missing"; exit 1 }
+          $manifest = Get-Content -Raw $manifestFile.FullName | ConvertFrom-Json
+          $effect = @($manifest.Classes | Where-Object { $_.Category -eq 'Audio Module Class' })
+          if ($manifest.Name -ne 'HALCYON SHIFT' -or $manifest.'Factory Info'.Vendor -ne 'SUSHIAN' -or $effect.Count -ne 1 -or $effect[0].Name -ne 'HALCYON SHIFT' -or $effect[0].Vendor -ne 'SUSHIAN' -or $effect[0].CID -ne 'ABCDEF019182FAEB4863796E48736866') {
+            Write-Host "::error::Unexpected VST3 identity or class ID"; exit 1
+          }
       - name: Verify bundled font license
         shell: pwsh
         run: |

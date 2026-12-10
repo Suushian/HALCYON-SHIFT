@@ -68,7 +68,8 @@ void StereoLinkPitch::process(const float* const* input,float* const* output,int
             else if(rampRemaining_) apart_+=step_;
             float aligned[2][2]{};
             for(int v=0;v<variants_;++v) {
-                const int read=(alignWrite_[v]+1)%alignLength_[v];
+                const int next=alignWrite_[v]+1;
+                const int read=next==alignLength_[v] ? 0 : next;
                 for(int ch=0;ch<channels_;++ch) {
                     auto& ring=alignment_[v][ch];
                     ring[alignWrite_[v]]=wet_[v][ch][i];
@@ -79,7 +80,8 @@ void StereoLinkPitch::process(const float* const* input,float* const* output,int
             if(zeroTarget_ && unityWait_>0) --unityWait_;
             const float unityTarget=zeroTarget_ && unityWait_==0 ? 1.0f : 0.0f;
             unityMix_ += std::clamp(unityTarget-unityMix_, -1.0f/unityRamp_, 1.0f/unityRamp_);
-            const int unityRead=(unityWrite_+1)%unityLength_;
+            const int nextUnity=unityWrite_+1;
+            const int unityRead=nextUnity==unityLength_ ? 0 : nextUnity;
             for(int ch=0;ch<channels_;++ch) {
                 const float sample=input[ch][start+i];
                 unityDelay_[ch][unityWrite_]=safeAudioSample(sample);

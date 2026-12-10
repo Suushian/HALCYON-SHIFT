@@ -1,8 +1,8 @@
 # HALCYON SHIFT — مستندات پروژه
 
-پلاگین تغییر زیر و بمی با کاراکتر وینتیجِ ظریف. هدف نخست، VST3 روی Windows x64 و آزمون واقعی در FL Studio 2026 است. نام محصول کاری است و باید پیش از انتشار از نظر حقوقی بررسی شود.
+پلاگین تغییر زیر و بمی با کاراکتر وینتیجِ ظریف، ساختهٔ **SUSHIAN**. هدف نخست VST3 روی Windows x64 و استفاده در FL Studio است. نام محصول پیش از توزیع عمومی باید از نظر حقوقی بررسی شود.
 
-**وضعیت:** VST3 توسعه‌ای شامل کنترل‌های اصلی، Transient Mode و Stereo Link آزمایشی است. به تصمیم صاحب پروژه فقط موتور اصلی Rubber Band برای محصول نگه داشته می‌شود؛ Precision و هیبرید، پروژهٔ محصول نیستند. تست خودکار جایگزین ارزیابی شنیداری، کارایی و آزمون کامل FL Studio نیست؛ محصول هنوز آمادهٔ انتشار نیست.
+**وضعیت:** جمع‌بندی فاز نهایی برای استفادهٔ شخصی؛ نام محصول **HALCYON SHIFT** و سازنده **SUSHIAN** است. صاحب پروژه کیفیت صدا و موتور را در پروژه‌های آزمایش‌شده خوب گزارش کرده است. فقط موتور اصلی Rubber Band در محصول است؛ Precision و Hybrid وارد محصول نشده‌اند. سازگاری پروژه‌های قدیمی، نام جدید، PDC، مصرف CPU و جزئیات رابط در نسخهٔ جدید هنوز به تأیید FL Studio نیاز دارند و تست خودکار معادل تأیید همهٔ میزبان‌ها یا مجوز توزیع نیست.
 
 ## مستندات
 
@@ -18,6 +18,7 @@
 - [بهبود آزمایشی Pitch صفر و Character](reports/quality-and-character.md)
 - [تصمیم موتور اصلی و وضعیت فاز انتخاب](reports/main-engine-decision.md)
 - [گزارش فاز ۱: معیارها، انتخاب موتور و گیت‌های باز](reports/phase-1-engine-selection.md)
+- [نصب و مهاجرت نسخهٔ جدید](INSTALL.md)
 - [راهنمای آزمون FL Studio](reports/fl-studio-validation.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
@@ -48,7 +49,7 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-### پوستهٔ آزمایشی VST3 در Windows
+### ساخت VST3 در Windows
 
 Visual Studio 2022 با Desktop development with C++، CMake نسخهٔ 3.22 یا جدیدتر، و دسترسی اینترنت برای دریافت JUCE لازم‌اند:
 
@@ -58,10 +59,10 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-خروجی تنها VST3 محصول در `build/HalcyonShift_artefacts/Release/VST3/` است. نسخهٔ **توسعه‌ای** دارای Pitch، Fine، Formant، Mix، Character، Stereo Width، Stereo Link، Transient Mode، Input، Output و Bypass و ذخیره/بارگذاری preset است. Transient Mode شکل‌دهی پس از pitch است، نه الگوریتم‌های مستقل pitch؛ Stereo Link در استریو دو موتور هم‌زمان اجرا می‌کند. کیفیت شنیداری، کارایی، رفتار automation و پروژه در میزبان باید مطابق [راهنمای آزمون](reports/fl-studio-validation.md) تأیید شوند. این نسخه آمادهٔ تولید نهایی نیست.
+خروجی تنها VST3 محصول در `build/HalcyonShift_artefacts/Release/VST3/` است. نسخهٔ فعلی دارای Pitch، Fine، Formant، Mix، Character، Stereo Width، Stereo Link، Transient Mode، Input، Output و Bypass و ذخیره/بارگذاری preset است. Transient Mode شکل‌دهی پس از pitch است، نه الگوریتم‌های مستقل pitch؛ Stereo Link در استریو دو موتور هم‌زمان اجرا می‌کند. آزمون‌های انجام‌شدهٔ صاحب پروژه محدود به پروژه‌هایی هستند که خودش امتحان کرده؛ رفتار نسخهٔ جدید و سازگاری پروژه‌ها و automation هنوز باید مطابق [راهنمای آزمون](reports/fl-studio-validation.md) بررسی شوند.
 
-ساخت‌های جدید [Windows CI](https://github.com/Suushian/HALCYON-SHIFT/actions/workflows/windows.yml) فقط VST3 اصلی را به‌عنوان محصول آپلود می‌کنند. برای دانلود باید وارد GitHub شد؛ `HalcyonShift.vst3` را با ساختار پوشه‌اش در مسیر VST3 ویندوز نصب و در FL Studio اسکن کنید. آزمون قبلی کاربر مربوط به نسخهٔ پیش از Stereo Link و Transient Mode بوده است. workflow در `.github/workflows/windows.yml` تعریف شده است.
+ساخت‌های جدید [Windows CI](https://github.com/Suushian/HALCYON-SHIFT/actions/workflows/windows.yml) فقط VST3 اصلی را به‌عنوان محصول آپلود می‌کنند. برای دانلود artifact ممکن است ورود به GitHub لازم باشد؛ `HALCYON SHIFT.vst3` را با کل ساختار پوشه نصب کنید. نام بسته با نسخهٔ قدیمی فرق دارد؛ برای جلوگیری از دو کپی با شناسهٔ یکسان، پیش از اسکن [راهنمای مهاجرت](INSTALL.md) را بخوانید. workflow در `.github/workflows/windows.yml` تعریف شده است.
 
 پوسته به JUCE 8.0.12 (commit ثابت با SHA-256) وابسته است؛ JUCE طبق مجوز خودش AGPLv3 یا مجوز تجاری دارد. صاحب پروژه استفادهٔ شخصی را اولویت داده است، اما شرایط وابستگی‌ها همچنان برقرار است. نسخهٔ دقیق مجوز پروژه و سازگاری آن با وابستگی‌ها پیش از توزیع باید تعیین شود؛ تا افزودن مجوز، این ریپو دارای مجوز نهایی تلقی نمی‌شود. این آزمون‌ها اجرای VST3 در FL Studio را تأیید نمی‌کنند.
 
-ابزارهای تحقیقاتی قبلی در [prototypes/README.md](prototypes/README.md) برای بازتولید تاریخی نگه داشته شده‌اند؛ هدف محصول فقط موتور اصلی است. شنیدن، کیفیت و عملکرد موتور اصلی هنوز به ارزیابی واقعی نیاز دارند.
+ابزارهای تحقیقاتی قبلی در [prototypes/README.md](prototypes/README.md) فقط برای بازتولید تاریخی نگه داشته شده‌اند؛ هدف محصول فقط موتور اصلی است. بررسی تکمیلی کیفیت و عملکرد در منابع و شرایط دیگر همچنان ارزشمند است.
