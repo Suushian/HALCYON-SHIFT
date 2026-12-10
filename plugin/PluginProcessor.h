@@ -9,7 +9,6 @@
 #include <array>
 #include <vector>
 
-// Experimental development build; not a finished or validated product.
 class HalcyonProcessor final : public juce::AudioProcessor {
 public:
     HalcyonProcessor();

@@ -206,7 +206,7 @@ if(HALCYON_BUILD_DSP_PROTOTYPES OR HALCYON_BUILD_PLUGIN)
   endif()
 endif()
 
-# Optional development-only VST3 shell. The default build remains dependency-free.
+# Optional VST3 plug-in build.
 if(HALCYON_BUILD_PLUGIN)
   include(FetchContent)
   FetchContent_Declare(JUCE

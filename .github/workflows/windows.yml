@@ -1,4 +1,4 @@
-name: Windows development build
+name: Windows VST3 build
 on:
   push:
   pull_request:
@@ -29,7 +29,9 @@ jobs:
       - name: Verify VST3 product identity and stable class ID
         shell: pwsh
         run: |
-          $manifestFile = Get-ChildItem build/HalcyonShift_artefacts/Release/VST3 -Recurse -Filter moduleinfo.json | Select-Object -First 1
+          $bundle = 'build/HalcyonShift_artefacts/Release/VST3/HALCYON SHIFT.vst3'
+          if (-not (Test-Path $bundle -PathType Container)) { Write-Host "::error::Unexpected VST3 bundle name"; exit 1 }
+          $manifestFile = Get-ChildItem $bundle -Recurse -Filter moduleinfo.json | Select-Object -First 1
           if (-not $manifestFile) { Write-Host "::error::VST3 module manifest missing"; exit 1 }
           $manifest = Get-Content -Raw $manifestFile.FullName | ConvertFrom-Json
           $effect = @($manifest.Classes | Where-Object { $_.Category -eq 'Audio Module Class' })
@@ -78,10 +80,10 @@ jobs:
           name: halcyon-ui-snapshots
           path: ui-snapshots/*.png
           if-no-files-found: error
-      - name: Upload development plugin
+      - name: Upload HALCYON SHIFT VST3
         uses: actions/upload-artifact@v4
         with:
-          name: halcyon-development-vst3
+          name: HALCYON SHIFT VST3
           path: build/HalcyonShift_artefacts/Release/VST3/*.vst3
           if-no-files-found: error
   dsp:
