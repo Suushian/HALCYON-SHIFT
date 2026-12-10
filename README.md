@@ -19,6 +19,7 @@
 - [تصمیم موتور اصلی و وضعیت فاز انتخاب](reports/main-engine-decision.md)
 - [گزارش فاز ۱: معیارها، انتخاب موتور و گیت‌های باز](reports/phase-1-engine-selection.md)
 - [نصب و مهاجرت نسخهٔ جدید](INSTALL.md)
+- [گزارش فاز نهایی و نتیجهٔ آزمون‌ها](reports/final-polish-2026-12-08.md)
 - [راهنمای آزمون FL Studio](reports/fl-studio-validation.md)
 - [منابع و ملاحظات حقوقی](references.md)
 - [تصمیم‌ها، ابهامات رفع‌شده و موارد باز](decisions.md)
