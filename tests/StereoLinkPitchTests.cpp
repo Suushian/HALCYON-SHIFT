@@ -167,5 +167,24 @@ int main(){
   assert(settle(1.0f,rate*2/5)==0);   // 0.4 s is enough after a 1 st move
   assert(settle(13.0f,rate*2/5)==1);  // an octave is still gliding
  }
+
+ // A Stereo Link switch must hold the previous mode while the destination
+ // engine warms up; the signal may only change once the crossfade starts.
+ {
+  halcyon::StereoLinkPitch switched,reference;
+  switched.prepare(rate,2,3,false,true);reference.prepare(rate,2,3,false,true);
+  assert(switched.ensureApartEngine(rate,2,3,false));
+  std::vector<float> sl(total),sr(total),rl(total),rr(total);
+  for(int pos=0;pos<rate;){int n=std::min(137,rate-pos);const float* in[]={l.data()+pos,r.data()+pos};
+   float* a[]={sl.data()+pos,sr.data()+pos};float* b[]={rl.data()+pos,rr.data()+pos};
+   switched.process(in,a,n,3,false,true,true);reference.process(in,b,n,3,false,true,true);pos+=n;}
+  const int at=rate;
+  for(int pos=at;pos<total;){int n=std::min(137,total-pos);const float* in[]={l.data()+pos,r.data()+pos};
+   float* a[]={sl.data()+pos,sr.data()+pos};float* b[]={rl.data()+pos,rr.data()+pos};
+   switched.process(in,a,n,3,false,false,true);reference.process(in,b,n,3,false,true,true);pos+=n;}
+  for(int i=at;i<at+switched.latencySamples();++i) assert(sl[i]==rl[i]&&sr[i]==rr[i]);
+  float diff=0;for(int i=at+rate/5;i<total;++i)diff=std::max(diff,std::abs(sl[i]-rl[i]));
+  assert(diff>1e-4f); // the modes are actually different once the fade completes
+ }
  std::puts("stereo link prototype tests passed");
 }
