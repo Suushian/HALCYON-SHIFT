@@ -47,6 +47,17 @@ HalcyonProcessor::HalcyonProcessor()
       character(parameters.getRawParameterValue("character")), formant(parameters.getRawParameterValue("formant")),
       stereoWidth(parameters.getRawParameterValue("stereo_width")), mode(parameters.getRawParameterValue("mode")),
       stereoLink(parameters.getRawParameterValue("stereo_link")) {}
+HalcyonProcessor::~HalcyonProcessor() { stopTimer(); }
+void HalcyonProcessor::releaseResources() { stopTimer(); }
+void HalcyonProcessor::timerCallback() {
+    if (pitchEngine.hasApartEngine() || apartUnavailable) return;
+    if (stereoLink->load(std::memory_order_relaxed) >= 0.5f) return;
+    const int rate = preparedSampleRate.load(std::memory_order_relaxed);
+    if (rate <= 0 || preparedChannels != 2) return;
+    const float transpose = finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f) / 100.0f;
+    if (!pitchEngine.ensureApartEngine(rate, preparedChannels, transpose, formant->load() >= 0.5f))
+        apartUnavailable = true; // keep processing linked rather than retrying
+}
 
 bool HalcyonProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
     const auto in = layout.getMainInputChannelSet();
@@ -60,11 +71,16 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     if (!std::isfinite(sampleRate) || sampleRate < 8000.0 || sampleRate > 192000.0 || channels < 1 || channels > 2) {
         configurationSupported.store(false, std::memory_order_relaxed);
         delayLength = preparedChannels = 0;
+        preparedSampleRate.store(0, std::memory_order_relaxed);
         inputPeak.clear(); outputPeak.clear(); waveform.clear();
         setLatencySamples(0); tailSeconds.store(0.0, std::memory_order_relaxed);
         return;
     }
     preparedChannels = channels;
+    preparedSampleRate.store(int(sampleRate), std::memory_order_relaxed);
+    apartUnavailable = false;
+    // Low-rate message-thread poll; the audio thread never allocates.
+    startTimer(100);
     inputPeak.clear(); outputPeak.clear();
     waveform.prepare(sampleRate);
     resetRequested.store(false, std::memory_order_release);
