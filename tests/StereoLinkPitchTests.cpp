@@ -95,5 +95,39 @@ int main(){
  halcyon::StereoLinkPitch one,two;one.prepare(rate,1,0,false,true);two.prepare(rate,1,0,false,false);
  for(int pos=0;pos<total;){int n=std::min(137,total-pos);const float* in[]={l.data()+pos};float* out1[]={a.data()+pos};float* out2[]={b.data()+pos};one.process(in,out1,n,0,false,true);two.process(in,out2,n,0,false,false);pos+=n;}
  for(int i=0;i<total;++i)assert(std::abs(a[i]-b[i])<1e-7f);
+
+ // Resource contract: only engines that carry output may run. At unity pitch
+ // every shifter is parked, in a settled stereo link state exactly one runs,
+ // and a sustained bypass/Mix=0 state parks all of them after a short linger.
+ {
+  halcyon::StereoLinkPitch bank;bank.prepare(rate,2,0,false,true);
+  auto run=[&](float pitch,bool linked,bool wet,int frames,std::vector<float>& out) {
+   out.assign(size_t(frames),0.f);
+   for(int pos=0;pos<frames;) {
+    const int n=std::min(137,frames-pos);const float* in[]={l.data()+pos,r.data()+pos};float* op[]={out.data()+pos,out.data()+pos};
+    bank.process(in,op,n,pitch,false,linked,wet);pos+=n;
+   }
+  };
+  std::vector<float> out;
+  run(0,true,true,rate,out);assert(bank.activeEngineCount()==0);
+  for(float x:out)assert(std::isfinite(x));
+  run(3,true,true,rate,out);assert(bank.activeEngineCount()==1);
+  for(float x:out)assert(std::isfinite(x));
+  run(3,false,true,rate,out);assert(bank.activeEngineCount()==1);
+  // Leaving unity must not open a silent hole: the transparent delay covers
+  // the engine restart, so short windows stay well above zero.
+  {
+   std::vector<float> fade;run(0,true,true,rate/2,fade);
+   std::vector<float> l0(static_cast<size_t>(rate)),r0(static_cast<size_t>(rate)),o(static_cast<size_t>(rate));
+   for(int i=0;i<rate;++i){l0[i]=float(.2*std::sin(6.28318530718*220*i/rate));r0[i]=l0[i];}
+   halcyon::StereoLinkPitch fresh;fresh.prepare(rate,2,0,false,true);
+   for(int pos=0;pos<rate;) {int n=std::min(137,rate-pos);const float* in[]={l0.data()+pos,r0.data()+pos};float* op[]={o.data()+pos,o.data()+pos};fresh.process(in,op,n,0,false,true,true);pos+=n;}
+   for(int pos=0;pos<rate;) {int n=std::min(137,rate-pos);const float* in[]={l0.data()+pos,r0.data()+pos};float* op[]={o.data()+pos,o.data()+pos};fresh.process(in,op,n,7,false,true,true);pos+=n;}
+   for(int i=rate/2;i<rate;i+=240) {double sum=0;for(int k=0;k<240;++k)sum+=double(o[i+k])*o[i+k];assert(std::sqrt(sum/240)>0.05);}
+  }
+  run(3,true,false,rate/4,out);assert(bank.activeEngineCount()==1); // brief mute keeps A/B instant
+  run(3,true,false,rate,out);assert(bank.activeEngineCount()==0);   // sustained mute parks
+  run(3,true,true,rate,out);assert(bank.activeEngineCount()==1);
+ }
  std::puts("stereo link prototype tests passed");
 }
