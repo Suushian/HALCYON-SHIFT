@@ -29,6 +29,7 @@ public:
     int engineBlockSize() const noexcept { return blockSize_; }
     unsigned diagnosticCount() const noexcept;
     int maxReturnToZeroSamples() const noexcept { return slew_.maxReturnToZeroSamples(); }
+    int returnToZeroSamples(float fromSemitones) const noexcept { return slew_.returnToZeroSamples(fromSemitones); }
 private:
     std::shared_ptr<EngineLogger> logger_;
     std::unique_ptr<RubberBand::RubberBandLiveShifter> engine_;
