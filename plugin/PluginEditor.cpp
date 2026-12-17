@@ -379,6 +379,22 @@ void HalcyonEditor::setAdvanced(bool show) {
     input.setVisible(show);output.setVisible(show);stereoLink.setVisible(show);
     repaint();
 }
+void HalcyonEditor::rebuildScaledPanel() {
+    if (!panel.isValid() || getWidth() <= 0 || getHeight() <= 0) { scaledPanel = {}; return; }
+    const float scale = juce::jmax(1.0f, getDesktopScaleFactor());
+    const int width = juce::jmax(1, juce::roundToInt(float(getWidth()) * scale));
+    const int height = juce::jmax(1, juce::roundToInt(float(getHeight()) * scale));
+    if (scaledPanel.isValid() && scaledPanel.getWidth() == width
+        && scaledPanel.getHeight() == height && scaledPanelScale == scale) return;
+    juce::Image next(juce::Image::ARGB, width, height, true);
+    {
+        juce::Graphics g(next);
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(panel, next.getBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+    }
+    scaledPanel = std::move(next);
+    scaledPanelScale = scale;
+}
 void HalcyonEditor::resized() {
     pitch.setBounds(335,107,230,230);pitchValue.setBounds(397,329,106,41);
     mix.setBounds(679,150,110,110);character.setBounds(679,334,110,110);
@@ -399,6 +415,7 @@ void HalcyonEditor::resized() {
                             &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced, &waveform, &creatorCredit}};
     for (auto* component : controls)
         component->setTransform(juce::AffineTransform::scale(designScale));
+    rebuildScaledPanel();
 }
 void HalcyonEditor::drawMeter(juce::Graphics& g,int x,int y,float level) {
     g.setColour(juce::Colour(0xff12100d));g.fillRoundedRectangle(float(x),float(y),16.f,132.f,3.f);
@@ -417,7 +434,11 @@ void HalcyonEditor::repaintDesign(int x, int y, int width, int height) {
 }
 void HalcyonEditor::paint(juce::Graphics& g) {
     g.fillAll(black);
-    if(panel.isValid()) g.drawImage(panel,getLocalBounds().toFloat(),juce::RectanglePlacement::stretchToFit);
+    rebuildScaledPanel();
+    if (scaledPanel.isValid())
+        g.drawImageTransformed(scaledPanel, juce::AffineTransform::scale(scaledPanelScale > 0.0f ? 1.0f / scaledPanelScale : 1.0f));
+    else if (panel.isValid())
+        g.drawImage(panel,getLocalBounds().toFloat(),juce::RectanglePlacement::stretchToFit);
     g.addTransform(juce::AffineTransform::scale(designScale));
     // The embedded panel has its decorative header controls removed with a
     // feathered reconstruction; real buttons sit directly on its texture.

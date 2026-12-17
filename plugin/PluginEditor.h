@@ -82,10 +82,15 @@ private:
     void updatePitchText();
     void drawMeter(juce::Graphics&, int x, int y, float level);
     void repaintDesign(int x, int y, int width, int height);
+    // Device-resolution copy of the panel artwork; rebuilding it once avoids
+    // rescaling a 900x640 image on every repaint (very costly at high DPI).
+    void rebuildScaledPanel();
     HalcyonProcessor& processor;
     HalcyonLook look;
     WaveformDisplay waveform;
     juce::Image panel;
+    juce::Image scaledPanel;
+    float scaledPanelScale = 0.0f;
     AnimatedSlider pitch, fine, mix, character, input, output, stereo;
     juce::ComboBox mode;
     AnimatedToggle formant, bypass, stereoLink;
