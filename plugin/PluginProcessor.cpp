@@ -156,7 +156,11 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         }
         const float* inputs[] = {trimBuffer[0].data(),trimBuffer[1].data()};
         float* outputs[] = {wetBuffer[0].data(),wetBuffer[1].data()};
-        pitchEngine.process(inputs, outputs, count, transpose, preserve, linked);
+        // Once bypass or Mix=0 has fully settled, no wet signal can be heard:
+        // the engine bank can park every shifter until it is needed again.
+        const bool bypassed = bypassMix.getCurrentValue() >= 1.0f && bypassMix.getTargetValue() >= 1.0f;
+        const bool mixFullyDry = mixValue.getCurrentValue() <= 0.0f && mixValue.getTargetValue() <= 0.0f;
+        pitchEngine.process(inputs, outputs, count, transpose, preserve, linked, !(bypassed || mixFullyDry));
         for (int i=0; i<count; ++i) {
             const float blend = mixValue.getNextValue();
             const float colour = characterValue.getNextValue();
