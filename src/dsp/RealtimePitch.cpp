@@ -37,6 +37,17 @@ void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant, b
     blockSize_ = int(engine_->getBlockSize());
     slew_.prepare(rate, blockSize_);
     initialPhase_ = std::clamp(initialBlockPhase, 0, blockSize_ - 1);
+    blockIn_.assign(channels_, std::vector<float>(blockSize_, 0));
+    blockOut_.assign(channels_, std::vector<float>(blockSize_, 0));
+    for (int ch = 0; ch < channels_; ++ch) {
+        inPointers_[ch] = blockIn_[ch].data();
+        outPointers_[ch] = blockOut_[ch].data();
+    }
+    // Warm one block before probing. Until the first shift, every pitch change
+    // makes Rubber Band re-measure its resampler delay; without this the
+    // 105-step probe spent ~50 ms doing measurements at prepare time.
+    engine_->setPitchScale(1.0);
+    engine_->shift(inPointers_, outPointers_);
     // Conservative fixed budget; fail instead of silently under-reporting delay.
     // Probe the pitch range before processing and add a conservative margin.
     maxEngineDelay_ = 0;
@@ -52,21 +63,14 @@ void RealtimePitch::prepare(int rate, int channels, float pitch, bool formant, b
     ringSize_ = maxEngineDelay_ + 1;
     position_ = initialPhase_;
     write_ = fadeRemaining_ = 0;
-    blockIn_.assign(channels_, std::vector<float>(blockSize_, 0));
-    blockOut_.assign(channels_, std::vector<float>(blockSize_, 0));
     delay_.assign(channels_, std::vector<float>(ringSize_, 0));
-    for (int ch = 0; ch < channels_; ++ch) {
-        inPointers_[ch] = blockIn_[ch].data();
-        outPointers_[ch] = blockOut_[ch].data();
-    }
     // Pre-warm lazily initialized library paths off the audio thread. Reset
     // restores the timeline; the output staging buffers must then be cleared.
     engine_->setFormantOption(S::OptionFormantPreserved);
     engine_->shift(inPointers_, outPointers_);
     engine_->setFormantOption(S::OptionFormantShifted);
     engine_->shift(inPointers_, outPointers_);
-    engine_->reset();
-    engine_->setPitchScale(std::pow(2.0, lastPitch_/12.0));
+    engine_->reset(); // retains the current pitch ratio
     engine_->setFormantOption(formant ? S::OptionFormantPreserved : S::OptionFormantShifted);
     for (auto& block : blockOut_) std::fill(block.begin(), block.end(), 0.0f);
     const int engineDelay = int(engine_->getStartDelay());
