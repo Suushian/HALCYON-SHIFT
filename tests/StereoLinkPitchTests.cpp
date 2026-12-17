@@ -11,17 +11,18 @@
 #include <new>
 #include <vector>
 static std::atomic<int> allocations{0};
+static std::atomic<std::size_t> bytes{0};
 static thread_local bool tracking=false;
-void* operator new(std::size_t n) { if(tracking) ++allocations; if(void* p=std::malloc(n?n:1)) return p; throw std::bad_alloc(); }
+void* operator new(std::size_t n) { if(tracking) ++allocations; bytes.fetch_add(n,std::memory_order_relaxed); if(void* p=std::malloc(n?n:1)) return p; throw std::bad_alloc(); }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p,std::size_t) noexcept { std::free(p); }
 #if defined(HALCYON_WRAP_HEAP)
 extern "C" void* __real_malloc(std::size_t);
 extern "C" void* __real_calloc(std::size_t,std::size_t);
 extern "C" void* __real_realloc(void*,std::size_t);
-extern "C" void* __wrap_malloc(std::size_t n) { if(tracking) ++allocations; return __real_malloc(n); }
-extern "C" void* __wrap_calloc(std::size_t n,std::size_t s) { if(tracking) ++allocations; return __real_calloc(n,s); }
-extern "C" void* __wrap_realloc(void* p,std::size_t n) { if(tracking) ++allocations; return __real_realloc(p,n); }
+extern "C" void* __wrap_malloc(std::size_t n) { if(tracking) ++allocations; bytes.fetch_add(n,std::memory_order_relaxed); return __real_malloc(n); }
+extern "C" void* __wrap_calloc(std::size_t n,std::size_t s) { if(tracking) ++allocations; bytes.fetch_add(n*s,std::memory_order_relaxed); return __real_calloc(n,s); }
+extern "C" void* __wrap_realloc(void* p,std::size_t n) { if(tracking) ++allocations; bytes.fetch_add(n,std::memory_order_relaxed); return __real_realloc(p,n); }
 #endif
 int main(){
  constexpr int rate=48000,total=rate*2;std::vector<float> l(total),r(total),a(total),b(total),x(total),y(total),linkedOutput(total);
@@ -128,6 +129,43 @@ int main(){
   run(3,true,false,rate/4,out);assert(bank.activeEngineCount()==1); // brief mute keeps A/B instant
   run(3,true,false,rate,out);assert(bank.activeEngineCount()==0);   // sustained mute parks
   run(3,true,true,rate,out);assert(bank.activeEngineCount()==1);
+ }
+
+ // Lazy allocation: a default (linked) stereo instance must not build the
+ // apart engine; enabling Stereo Link later builds it without changing the
+ // reported latency.
+ {
+  const std::size_t before=bytes.load();
+  halcyon::StereoLinkPitch bank;bank.prepare(rate,2,3,false,true);
+  const std::size_t linkedBytes=bytes.load()-before;
+  assert(!bank.hasApartEngine());assert(bank.activeEngineCount()==1);
+  std::vector<float> a1(total),b1(total),a2(total),b2(total);
+  for(int pos=0;pos<total/2;){int n=std::min(137,total/2-pos);const float* in[]={l.data()+pos,r.data()+pos};float* op[]={a1.data()+pos,b1.data()+pos};bank.process(in,op,n,3,false,true,true);pos+=n;}
+  const int latency=bank.latencySamples();
+  assert(bank.ensureApartEngine(rate,2,3,false));
+  assert(bank.hasApartEngine());
+  const std::size_t bothBytes=bytes.load()-before;
+  assert(bothBytes>linkedBytes+2000000); // a real second shifter was built
+  for(int pos=total/2;pos<total;){int n=std::min(137,total-pos);const float* in[]={l.data()+pos,r.data()+pos};float* op[]={a2.data()+pos,b2.data()+pos};bank.process(in,op,n,3,false,false,true);pos+=n;}
+  assert(bank.activeEngineCount()==1);assert(bank.latencySamples()==latency);
+  float maxdiff=0;for(int i=rate;i<total;++i){assert(std::isfinite(a2[i]));maxdiff=std::max(maxdiff,std::abs(a2[i]-a1[i]));}
+  assert(maxdiff>1e-4f); // apart processing differs from linked
+  halcyon::StereoLinkPitch mono;mono.prepare(rate,1,3,false,false);
+  assert(!mono.hasApartEngine());assert(!mono.ensureApartEngine(rate,1,3,false));
+ }
+ // The unity settle budget follows the pitch actually left behind, so a small
+ // move parks much sooner than the old +/-13 st worst case.
+ {
+  auto settle=[&](float from,int framesAtZero){
+   halcyon::StereoLinkPitch bank;bank.prepare(rate,2,from,false,true);
+   std::vector<float> o(257);
+   for(int pos=0;pos<rate/2;){int n=std::min(137,rate/2-pos);const float* in[]={l.data()+pos,r.data()+pos};float* op[]={o.data(),o.data()};bank.process(in,op,n,from,false,true,true);pos+=n;}
+   int done=0;
+   while(done<framesAtZero){int n=std::min(137,framesAtZero-done);const float* in[]={l.data()+done,r.data()+done};float* op[]={o.data(),o.data()};bank.process(in,op,n,0.f,false,true,true);done+=n;}
+   return bank.activeEngineCount();
+  };
+  assert(settle(1.0f,rate*2/5)==0);   // 0.4 s is enough after a 1 st move
+  assert(settle(13.0f,rate*2/5)==1);  // an octave is still gliding
  }
  std::puts("stereo link prototype tests passed");
 }
