@@ -4,25 +4,47 @@
 #include <vector>
 
 namespace halcyon {
-// Two continuously warm short-window engines support seamless selection of
-// Rubber Band's linked (mid/side) or apart (left/right) processing. Mono only
-// needs one engine. Prepare/reset and process obey RealtimePitch's threading
-// contract; no construction happens on the processing thread.
+// Selection layer over one or two short-window Rubber Band engines:
+//
+//  * a variant (linked mid/side, or apart L/R) only runs while it carries
+//    output weight; once a link crossfade has finished the idle engine is
+//    parked, so steady-state stereo uses one engine instead of two;
+//  * at exactly zero pitch, and while the caller declares the wet path
+//    inaudible (bypass or Mix = 0), every engine is parked and the output is
+//    the fixed-latency input delay;
+//  * a parked variant is restarted allocation-free on the audio thread and
+//    fed for one full latency before it is faded in, so no stale audio or
+//    click can reach the output. The dry/replacement signal is the same
+//    latency-aligned input for that short window.
+//
+// All state transitions are driven by sample counts and by parameter
+// snapshots, never by host block segmentation, so identical parameter events
+// produce identical output at any buffer size. Mono only needs one engine.
+// Prepare/reset and process obey RealtimePitch's threading contract; no
+// construction happens on the processing thread.
 class StereoLinkPitch {
 public:
     void prepare(int sampleRate, int channels, float semitones, bool formant, bool linked);
     void reset(float semitones, bool formant, bool linked) noexcept;
+    // `wetNeeded` is false only when the caller is certain that no wet signal
+    // can be heard (fully bypassed or Mix = 0), which allows every engine to
+    // be parked. It must stay true through any crossfade.
     void process(const float* const* input, float* const* output, int samples,
-                 float semitones, bool formant, bool linked) noexcept;
+                 float semitones, bool formant, bool linked, bool wetNeeded = true) noexcept;
     int latencySamples() const noexcept { return latency_; }
     unsigned diagnosticCount() const noexcept { return engines_[0].diagnosticCount() + engines_[1].diagnosticCount(); }
+    // Number of engines currently consuming input; exposed for tests and
+    // benchmarks that verify the idle-engine parking behaviour.
+    int activeEngineCount() const noexcept { return (running_[0] ? 1 : 0) + (running_[1] ? 1 : 0); }
 private:
+    void startVariant(int variant, float semitones, bool formant) noexcept;
     static constexpr int chunkSize = 512;
     std::array<RealtimePitch,2> engines_;
     std::array<std::array<std::array<float,chunkSize>,2>,2> wet_{};
     std::array<std::array<std::vector<float>,2>,2> alignment_;
     std::array<int,2> alignLength_{}, alignWrite_{};
-    // Fixed-latency input used only for transparent zero-pitch operation.
+    // Fixed-latency input used only for transparent zero-pitch operation and
+    // as the fallback while a variant is restarted.
     std::array<std::vector<float>,2> unityDelay_;
     int unityWrite_ = 0, unityLength_ = 0, unityWait_ = 0, unityRamp_ = 1;
     float unityMix_ = 0;
@@ -30,5 +52,13 @@ private:
     int channels_ = 0, variants_ = 0, latency_ = 0;
     int rampLength_ = 1, rampRemaining_ = 0;
     float apart_ = 0, target_ = 0, step_ = 0;
+    // Per-variant activity: running_ engines receive input; warm_ counts the
+    // samples still required before their output is time-aligned and valid.
+    std::array<bool,2> running_{};
+    std::array<int,2> warm_{};
+    bool rampPending_ = false;
+    // Bypass/Mix=0 keeps the engines warm briefly so quick A/B comparisons
+    // stay instant; only a sustained muted state frees the CPU.
+    int parkDelay_ = 0, idle_ = 0;
 };
 }
