@@ -9,14 +9,15 @@
 #include <array>
 #include <vector>
 
-class HalcyonProcessor final : public juce::AudioProcessor {
+class HalcyonProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     HalcyonProcessor();
+    ~HalcyonProcessor() override;
     const juce::String getName() const override {
         return "HALCYON SHIFT";
     }
     void prepareToPlay(double sampleRate, int maxBlockSize) override;
-    void releaseResources() override {}
+    void releaseResources() override;
     // Only signal here: hosts may request reset from a different thread.
     void reset() override { resetRequested.store(true, std::memory_order_release); }
     bool isBusesLayoutSupported(const BusesLayout&) const override;
@@ -57,6 +58,9 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     void render(juce::AudioBuffer<float>&, bool hostBypass) noexcept;
+    // Message thread: builds the apart Stereo Link engine on first use so a
+    // default linked instance never allocates a second shifter.
+    void timerCallback() override;
     juce::AudioProcessorValueTreeState parameters;
     std::atomic<float>* input;
     std::atomic<float>* output;
@@ -83,6 +87,8 @@ private:
     unsigned seenWaveformGeneration = 0;
     halcyon::ui::PeakMeter inputPeak, outputPeak;
     std::atomic<bool> configurationSupported{false};
+    std::atomic<int> preparedSampleRate{0};
+    bool apartUnavailable = false;
     std::atomic<bool> resetRequested{false};
     std::atomic<double> tailSeconds{0.5};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HalcyonProcessor)
