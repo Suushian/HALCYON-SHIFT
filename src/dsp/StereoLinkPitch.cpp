@@ -67,6 +67,11 @@ void StereoLinkPitch::prepare(int rate,int channels,float pitch,bool formant,boo
                 apartEngine_=apartOwner_.get();
                 latency_=std::max(latency_,apartOwner_->latencySamples());
             } else {
+                // A previous engine could not be re-created at this rate; drop
+                // it instead of leaving hasApartEngine() true for a pointer
+                // the audio thread will never adopt.
+                apartPublished_.store(nullptr,std::memory_order_release);
+                apartOwner_.reset();
                 apartEngine_=nullptr;
             }
         }
@@ -215,9 +220,14 @@ void StereoLinkPitch::process(const float* const* input,float* const* output,int
                 alignWrite_[v]=read;
             }
             if(zeroTarget_ && unityWait_>0) --unityWait_;
+            // Only an engine that carries output weight can break the wet
+            // path. A variant warming up for a pending crossfade is silent
+            // (weight 0) and must not force the dry fallback, otherwise a
+            // Stereo Link switch would drop to dry for a full latency.
+            const float weightNow[2] = { variants_==1 ? 1.0f : 1.0f-apart_, variants_==2 ? apart_ : 0.0f };
             bool ready=true;
             for(int v=0; v<variants_; ++v)
-                if(running_[v] && warm_[v]>0) ready=false;
+                if(running_[v] && warm_[v]>0 && weightNow[v]>0.0f) ready=false;
             // Fall back to the transparent delay whenever the wet path is
             // parked, restarting, or settling to zero pitch.
             const float unityTarget = (!wetNeeded || (zeroTarget_ && unityWait_==0) || !ready) ? 1.0f : 0.0f;
