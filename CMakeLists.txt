@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()
-project(HalcyonShift VERSION 1.1.1 LANGUAGES CXX)
+project(HalcyonShift VERSION 1.1.2 LANGUAGES CXX)
 
 add_library(halcyon_output_stage STATIC src/OutputStage.cpp)
 target_include_directories(halcyon_output_stage PUBLIC src)
