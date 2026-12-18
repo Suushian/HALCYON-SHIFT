@@ -11,15 +11,15 @@
 #include <vector>
 
 namespace halcyon {
-// Real-time fundamental-pitch estimate of the input signal.
+// Real-time fundamental-pitch and key estimate of the input signal.
 //
 // The audio thread only appends mono samples to a lock-free ring (no locks, no
 // allocation). A worker analyses 8192-sample windows every ~120 ms: Hann
 // window -> FFT -> spectral peaks with parabolic interpolation -> the lowest
-// strong peak in the musical range (the bass/fundamental of the material).
-// The result (frequency, MIDI note, cents, confidence) is published through
-// atomics, so the UI can display the note and transpose it by the plug-in's
-// pitch setting.
+// strong peak in the musical range (the bass/fundamental of the material), plus
+// a chroma vector correlated with the Krumhansl major/minor profiles.
+// The results are published through atomics, so the UI can show the key and
+// the note transposed by the plug-in's pitch setting.
 class PitchDetector {
 public:
     struct Reading {
@@ -27,6 +27,13 @@ public:
         int midiNote = -1;        // 0..127, -1 when invalid
         float cents = 0.0f;       // -50..50 around the note
         float confidence = 0.0f;  // 0..1
+        bool valid = false;
+    };
+
+    struct Key {
+        int tonic = -1;          // 0 = C .. 11 = B, -1 when invalid
+        bool minor = false;
+        float confidence = 0.0f; // 0..1
         bool valid = false;
     };
 
@@ -54,7 +61,13 @@ public:
         smoothedFrequency_ = 0.0f;
         stable_ = 0;
         silence_ = 0;
+        chroma_.fill(0.0f);
+        keyFrames_ = 0;
+        candidateTonic_ = -1;
+        candidateMinor_ = false;
+        candidateCount_ = 0;
         publishInvalid();
+        publishKeyInvalid();
         buildTables();
         stop_.store(false, std::memory_order_relaxed);
         thread_ = std::thread([this] { run(); });
@@ -92,8 +105,18 @@ public:
         return result;
     }
 
+    // Any thread.
+    Key keyReading() const noexcept {
+        Key result;
+        result.valid = keyPublishedValid_.load(std::memory_order_acquire);
+        result.tonic = keyTonic_.load(std::memory_order_relaxed);
+        result.minor = keyMinor_.load(std::memory_order_relaxed);
+        result.confidence = keyConfidence_.load(std::memory_order_relaxed);
+        return result;
+    }
+
     // Audio thread or host reset: drop the current estimate immediately.
-    void reset() noexcept { publishInvalid(); }
+    void reset() noexcept { publishInvalid(); publishKeyInvalid(); }
 
 private:
     static constexpr int fftBits = 13;
@@ -166,6 +189,7 @@ private:
         const auto now = std::chrono::steady_clock::now();
         if (write == lastSeen_) {
             if (now - lastData_ > std::chrono::milliseconds(700)) publishInvalid();
+            if (now - lastKeyData_ > std::chrono::milliseconds(3000)) publishKeyInvalid();
             return;
         }
         lastSeen_ = write;
@@ -198,6 +222,7 @@ private:
         const float binHz = float(sampleRate_) / float(fftSize);
         for (int k = 1; k < halfSize; ++k)
             magnitude_[k] = std::sqrt(re_[k] * re_[k] + im_[k] * im_[k]);
+        analyseKey(binHz, now);
 
         int count = 0;
         float strongest = 0.0f;
@@ -251,6 +276,96 @@ private:
         publish(smoothedFrequency_, smoothedNote, cents, confidence);
     }
 
+    // Chroma vector accumulated over roughly twelve seconds, correlated with
+    // the Krumhansl major/minor profiles. Published only after the same key
+    // repeats for about a second, so a passing chord does not relabel the
+    // whole track.
+    void analyseKey(float binHz, std::chrono::steady_clock::time_point now) {
+        for (auto& value : chroma_) value *= 0.990f;
+        for (int k = 1; k < halfSize; ++k) {
+            const float frequency = float(k) * binHz;
+            if (frequency < 55.0f || frequency > 2500.0f) continue;
+            const float midi = 69.0f + 12.0f * std::log2(frequency / 440.0f);
+            int pitchClass = int(std::lround(midi)) % 12;
+            if (pitchClass < 0) pitchClass += 12;
+            chroma_[static_cast<size_t>(pitchClass)] += magnitude_[k];
+        }
+        lastKeyData_ = now;
+        if (++keyFrames_ < 16) return;
+
+        static constexpr float major[12] = {6.35f,2.23f,3.48f,2.33f,4.38f,4.09f,
+                                            2.52f,5.19f,2.39f,3.66f,2.29f,2.88f};
+        static constexpr float minor[12] = {6.33f,2.68f,3.52f,5.38f,2.60f,3.53f,
+                                            2.54f,4.75f,3.98f,2.69f,3.34f,3.17f};
+        int bestTonic = -1;
+        bool bestMinor = false;
+        float best = -2.0f, second = -2.0f;
+        for (int tonic = 0; tonic < 12; ++tonic) {
+            for (int mode = 0; mode < 2; ++mode) {
+                const float score = keyCorrelation(mode == 0 ? major : minor, tonic);
+                if (score > best) {
+                    second = best; best = score; bestTonic = tonic; bestMinor = mode == 1;
+                } else if (score > second) {
+                    second = score;
+                }
+            }
+        }
+        if (bestTonic < 0 || best < 0.55f) {
+            if (++keyWeak_ >= 24) publishKeyInvalid();
+            return;
+        }
+        keyWeak_ = 0;
+        if (bestTonic != candidateTonic_ || bestMinor != candidateMinor_) {
+            candidateTonic_ = bestTonic;
+            candidateMinor_ = bestMinor;
+            candidateCount_ = 0;
+        }
+        const bool same = keyPublishedValid_.load(std::memory_order_relaxed)
+                          && keyTonic_.load(std::memory_order_relaxed) == bestTonic
+                          && keyMinor_.load(std::memory_order_relaxed) == bestMinor;
+        if (!same) {
+            if (++candidateCount_ < 5) return;
+        }
+        const float confidence = std::clamp((best - 0.55f) / 0.35f
+                                            + 0.25f * std::clamp(best - second, 0.0f, 0.3f) / 0.3f,
+                                            0.0f, 1.0f);
+        publishKey(bestTonic, bestMinor, confidence);
+    }
+
+    float keyCorrelation(const float* profile, int tonic) const {
+        float x[12], y[12];
+        float sumX = 0.0f, sumY = 0.0f;
+        for (int i = 0; i < 12; ++i) {
+            x[i] = chroma_[static_cast<size_t>((tonic + i) % 12)];
+            y[i] = profile[i];
+            sumX += x[i];
+            sumY += y[i];
+        }
+        const float meanX = sumX / 12.0f, meanY = sumY / 12.0f;
+        float covariance = 0.0f, varianceX = 0.0f, varianceY = 0.0f;
+        for (int i = 0; i < 12; ++i) {
+            const float dx = x[i] - meanX, dy = y[i] - meanY;
+            covariance += dx * dy;
+            varianceX += dx * dx;
+            varianceY += dy * dy;
+        }
+        if (varianceX <= 1.0e-12f || varianceY <= 1.0e-12f) return 0.0f;
+        return covariance / std::sqrt(varianceX * varianceY);
+    }
+
+    void publishKey(int tonic, bool minorNote, float confidence) noexcept {
+        keyTonic_.store(tonic, std::memory_order_relaxed);
+        keyMinor_.store(minorNote, std::memory_order_relaxed);
+        keyConfidence_.store(confidence, std::memory_order_relaxed);
+        keyPublishedValid_.store(true, std::memory_order_release);
+    }
+    void publishKeyInvalid() noexcept {
+        keyTonic_.store(-1, std::memory_order_relaxed);
+        keyMinor_.store(false, std::memory_order_relaxed);
+        keyConfidence_.store(0.0f, std::memory_order_relaxed);
+        keyPublishedValid_.store(false, std::memory_order_release);
+    }
+
     void publish(float frequency, int note, float cents, float confidence) noexcept {
         publishedFrequency_.store(frequency, std::memory_order_relaxed);
         publishedNote_.store(note, std::memory_order_relaxed);
@@ -281,6 +396,10 @@ private:
     std::vector<int> bitReverse_;
     std::vector<float> cosTable_, sinTable_;
     std::array<Peak, maxPeaks> peaks_{};
+    std::array<float, 12> chroma_{};
+    int keyFrames_ = 0, keyWeak_ = 0;
+    int candidateTonic_ = -1, candidateCount_ = 0;
+    bool candidateMinor_ = false;
     int sampleRate_ = 48000;
     int silence_ = 0, stable_ = 0;
     uint64_t lastSeen_ = 0;
@@ -292,5 +411,11 @@ private:
     std::atomic<float> publishedCents_{0.0f};
     std::atomic<float> publishedConfidence_{0.0f};
     std::atomic<bool> publishedValid_{false};
+
+    std::atomic<int> keyTonic_{-1};
+    std::atomic<bool> keyMinor_{false};
+    std::atomic<float> keyConfidence_{0.0f};
+    std::atomic<bool> keyPublishedValid_{false};
+    std::chrono::steady_clock::time_point lastKeyData_{};
 };
 }
