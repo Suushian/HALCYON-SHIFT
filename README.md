@@ -28,4 +28,4 @@
 - [اسکن باگ و اصلاح‌ها](reports/bug-scan-2026-12-18.md)
 - [منوهای تم‌دار و انیمیشن باز/بسته](reports/themed-menus-2026-12-18.md)
 - [رفع باگ باز نشدن دوبارهٔ منو](reports/menu-reopen-fix-2026-12-18.md)
-- [نمایش زندهٔ زیر و بمی ورودی](reports/pitch-display-2026-12-18.md)
+- [نمایش زندهٔ گام (Key) ورودی](reports/pitch-display-2026-12-18.md)
