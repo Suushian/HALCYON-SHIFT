@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "dsp/StereoLinkPitch.h"
+#include "dsp/PitchDetector.h"
 #include "dsp/TransientMode.h"
 #include "dsp/Character.h"
 #include "ui/WaveformHistory.h"
@@ -43,6 +44,8 @@ public:
     bool applyPresetData(const void* data, int size);
     juce::AudioProcessorValueTreeState& getParametersState() noexcept { return parameters; }
     unsigned getEngineDiagnosticCount() const noexcept { return pitchEngine.diagnosticCount(); }
+    // Latest input pitch estimate (safe from the message thread).
+    halcyon::PitchDetector::Reading getDetectedPitch() const noexcept { return pitchDetector.reading(); }
     float takeInputPeak() noexcept { return inputPeak.take(); }
     const halcyon::ui::WaveformHistory& getWaveformHistory() const noexcept { return waveform; }
     // Editors attach/detach on the message thread. The callback remains the
@@ -75,6 +78,7 @@ private:
     std::atomic<float>* stereoLink;
     juce::SmoothedValue<float> inputGain, outputGain, bypassMix, mixValue, characterValue, widthValue;
     halcyon::StereoLinkPitch pitchEngine;
+    halcyon::PitchDetector pitchDetector;
     halcyon::TransientMode transientMode;
     halcyon::Character characterStage;
     static constexpr int chunkSize = 512;
