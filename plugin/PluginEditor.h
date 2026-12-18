@@ -61,6 +61,10 @@ class ThemedComboBox final : public juce::ComboBox {
 public:
     std::function<void()> onShowPopup;
     void showPopup() override {
+        // ComboBox::showPopupIfNotActive() sets its internal menuActive flag
+        // before calling here asynchronously. Clear it, otherwise every later
+        // click sees an "active" popup and never opens the menu again.
+        hidePopup();
         if (onShowPopup) onShowPopup();
         else juce::ComboBox::showPopup();
     }
