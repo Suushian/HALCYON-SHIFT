@@ -447,8 +447,8 @@ void HalcyonEditor::resized() {
     mode.setBounds(94,540,145,28);
     fine.setBounds(344,524,70,78);stereo.setBounds(489,524,70,78);
     bypass.setBounds(696,535,78,39);
-    waveform.setBounds(329,398,242,56);
-    pitchDisplay.setBounds(329,458,242,30);
+    waveform.setBounds(329,398,242,52);
+    pitchDisplay.setBounds(329,454,242,30);
     input.setBounds(318,131,90,105);output.setBounds(490,131,90,105);
     stereoLink.setBounds(333,264,235,32);
     creatorCredit.setBounds(166,59,130,16);
