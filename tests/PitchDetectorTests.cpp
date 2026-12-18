@@ -2,6 +2,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -10,6 +11,8 @@
 #include <vector>
 
 namespace {
+// MSVC does not define M_PI without _USE_MATH_DEFINES.
+constexpr double pi = 3.14159265358979323846;
 struct Notes { std::vector<double> frequencies; };
 Notes notes(std::initializer_list<double> values) { return Notes{ std::vector<double>(values) }; }
 
@@ -21,7 +24,7 @@ halcyon::PitchDetector::Reading analyse(const Notes& source) {
     for (int i = 0; i < frames; ++i) {
         double value = 0.0;
         for (double frequency : source.frequencies)
-            if (frequency > 0.0) value += 0.12 * std::sin(2.0 * M_PI * frequency * i / 48000.0);
+            if (frequency > 0.0) value += 0.12 * std::sin(2.0 * pi * frequency * i / 48000.0);
         mono[size_t(i)] = float(value);
     }
     for (int pos = 0; pos < frames; pos += 512)
