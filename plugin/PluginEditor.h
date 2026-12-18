@@ -321,15 +321,16 @@ private:
 };
 
 
-// Live input-pitch readout: note, frequency and cents. It shows the note after
-// the plug-in's transpose (input note > output note) so it follows what is
-// actually heard; the detector itself always analyses the raw input.
+// Live key readout, e.g. "A MINOR". It shows the key after the plug-in's
+// transpose (input key > output key) so it follows what is actually heard; the
+// detector itself always analyses the raw input.
 class PitchDisplay final : public juce::Component, private juce::Timer {
 public:
     PitchDisplay(HalcyonProcessor& processorToUse, HalcyonLook& lookToUse)
         : processor(processorToUse), look(lookToUse) {
         setComponentID("pitch_display");
         setInterceptsMouseClicks(false, false);
+        setTitle("Detected musical key");
         startTimerHz(30);
     }
 
@@ -342,38 +343,26 @@ public:
 
         g.setColour(juce::Colour(0xffffc16b).withAlpha(0.85f));
         g.setFont(look.font(7.5f, true, 0.14f));
-        g.drawText("PITCH", area.reduced(8.0f, 0.0f).withWidth(34.0f),
+        g.drawText("KEY", area.reduced(8.0f, 0.0f).withWidth(26.0f),
                    juce::Justification::centredLeft, false);
 
-        const auto textArea = area.reduced(8.0f, 0.0f).withTrimmedLeft(34.0f);
+        const auto textArea = area.reduced(8.0f, 0.0f).withTrimmedLeft(28.0f);
         if (!valid) {
             g.setColour(juce::Colour(0xffe3d4c3).withAlpha(0.45f));
             g.setFont(look.font(12.5f, true, 0.02f));
-            g.drawText(juce::String::fromUTF8("\xe2\x80\x94"), textArea, juce::Justification::centredLeft, false);
-        } else {
-            const auto input = noteName(reading.midiNote);
-            const auto nameWidth = 34.0f;
+            g.drawText(juce::String::fromUTF8("\xe2\x80\x94"), textArea,
+                       juce::Justification::centredLeft, false);
+        } else if (transpose == 0) {
             g.setColour(juce::Colour(0xffe3d4c3));
-            g.setFont(look.font(12.5f, true, 0.02f));
-            g.drawText(input, textArea.withWidth(nameWidth), juce::Justification::centredLeft, false);
-            if (transpose == 0) {
-                auto detail = juce::String(reading.frequency, 1) + " Hz";
-                if (std::abs(reading.cents) >= 3.0f)
-                    detail += (reading.cents > 0 ? "  +" : "  ") + juce::String(juce::roundToInt(reading.cents)) + "c";
-                g.setColour(juce::Colour(0xffe3d4c3).withAlpha(0.72f));
-                g.setFont(look.font(8.5f, false, 0.01f));
-                g.drawText(detail, textArea.withTrimmedLeft(nameWidth), juce::Justification::centredLeft, false);
-            } else {
-                g.setColour(juce::Colour(0xffffc16b));
-                g.setFont(look.font(10.0f, true, 0.0f));
-                g.drawText(">", textArea.withTrimmedLeft(nameWidth).withWidth(18.0f),
-                           juce::Justification::centred, false);
-                g.setColour(juce::Colour(0xffffc16b));
-                g.setFont(look.font(12.5f, true, 0.02f));
-                g.drawText(noteName(reading.midiNote + transpose),
-                           textArea.withTrimmedLeft(nameWidth + 18.0f),
-                           juce::Justification::centredLeft, false);
-            }
+            g.setFont(look.font(12.5f, true, 0.06f));
+            g.drawText(keyName(tonic, minor), textArea, juce::Justification::centredLeft, false);
+        } else {
+            const auto shown = juce::jlimit(0, 11, tonic);
+            const auto shifted = (shown + transpose % 12 + 12) % 12;
+            const auto line = keyName(shown, minor) + "  >  " + keyName(shifted, minor);
+            g.setColour(juce::Colour(0xffffc16b));
+            g.setFont(look.font(11.5f, true, 0.02f));
+            g.drawText(line, textArea, juce::Justification::centredLeft, false);
         }
 
         if (bar > 0.01f) {
@@ -385,7 +374,7 @@ public:
 
 private:
     void timerCallback() override {
-        const auto next = processor.getDetectedPitch();
+        const auto next = processor.getDetectedKey();
         auto& state = processor.getParametersState();
         const bool bypassed = state.getRawParameterValue("bypass")->load() >= 0.5f;
         const float mix = state.getRawParameterValue("mix")->load();
@@ -394,30 +383,33 @@ private:
         const int nextTranspose = (bypassed || mix <= 0.0f)
             ? 0 : juce::roundToInt(pitch + fine / 100.0f);
 
-        const bool changed = next.valid != valid || next.midiNote != reading.midiNote
+        const bool changed = next.valid != valid || next.tonic != tonic || next.minor != minor
                              || nextTranspose != transpose;
-        reading = next;
+        tonic = next.valid ? next.tonic : -1;
+        minor = next.minor;
         valid = next.valid;
         transpose = nextTranspose;
         if (changed && valid) flash = 1.0f;
         flash *= 0.90f;
         if (flash < 0.01f) flash = 0.0f;
 
-        const float target = valid ? reading.confidence : 0.0f;
+        const float target = valid ? next.confidence : 0.0f;
         const float previousBar = bar;
         bar += (target - bar) * 0.35f;
         if (changed || flash > 0.0f || std::abs(bar - previousBar) > 0.001f) repaint();
     }
 
-    static juce::String noteName(int midi) {
-        static const char* names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-        if (midi < 0 || midi > 127) return juce::String::fromUTF8("\xe2\x80\x94");
-        return juce::String(names[midi % 12]) + juce::String(midi / 12 - 1);
+    static juce::String keyName(int tonic, bool minor) {
+        static const char* names[12] = {"C", "C#", "D", "D#", "E", "F",
+                                        "F#", "G", "G#", "A", "A#", "B"};
+        if (tonic < 0 || tonic > 11) return juce::String::fromUTF8("\xe2\x80\x94");
+        return juce::String(names[tonic]) + (minor ? " MINOR" : " MAJOR");
     }
 
     HalcyonProcessor& processor;
     HalcyonLook& look;
-    halcyon::PitchDetector::Reading reading{};
+    int tonic = -1;
+    bool minor = false;
     int transpose = 0;
     bool valid = false;
     float flash = 0.0f, bar = 0.0f;
