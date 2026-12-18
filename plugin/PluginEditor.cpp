@@ -1,7 +1,8 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
-#include <cmath>
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 
 namespace {
 const auto amber = juce::Colour(0xffffc16b);
@@ -22,6 +23,17 @@ void setupKnob(juce::Slider& s, double reset, const juce::String& suffix, const 
 void text(juce::Graphics& g, const juce::String& value, juce::Rectangle<int> bounds, juce::Font font, juce::Colour colour=cream) {
     g.setColour(colour); g.setFont(font);
     g.drawText(value, bounds, juce::Justification::centred, true);
+}
+// Design-space child bounds mapped through its transform into editor pixels.
+juce::Rectangle<int> editorBoundsOf(const juce::Component& component) {
+    const auto transform = component.getTransform();
+    const auto bounds = component.getBounds().toFloat();
+    float x1 = bounds.getX(), y1 = bounds.getY();
+    float x2 = bounds.getRight(), y2 = bounds.getBottom();
+    transform.transformPoint(x1, y1);
+    transform.transformPoint(x2, y2);
+    return juce::Rectangle<int>(juce::roundToInt(x1), juce::roundToInt(y1),
+                                juce::roundToInt(x2 - x1), juce::roundToInt(y2 - y1));
 }
 }
 void AnimatedSlider::synchronise() noexcept {
@@ -280,11 +292,13 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     addAndMakeVisible(waveform);
     panel=juce::ImageCache::getFromMemory(BinaryData::reference_panel_jpg,BinaryData::reference_panel_jpgSize);
     setLookAndFeel(&look);
+    addChildComponent(menu);
     tooltips.setOpaque(false);
     pitch.setComponentID("pitch"); mix.setComponentID("mix"); character.setComponentID("character");
     fine.setComponentID("fine"); input.setComponentID("input"); output.setComponentID("output"); stereo.setComponentID("stereo_width");
     formant.setComponentID("formant"); bypass.setComponentID("bypass"); stereoLink.setComponentID("stereo_link");
     mode.setComponentID("mode"); advanced.setComponentID("advanced"); pitchValue.setComponentID("pitch_value");
+    mode.onShowPopup=[this]{showModeMenu();};
     loadPreset.setComponentID("preset_load");savePreset.setComponentID("preset_save");
     setupKnob(pitch,0," st","Pitch in semitones. Double-click to reset; edit the numeric display below.",false);
     setupKnob(fine,0," ct","Fine adjustment in cents.",true);
@@ -309,7 +323,7 @@ HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), pro
     mode.addItem("NEUTRAL",1);mode.addItem("SOFT",2);mode.addItem("PUNCH",3);
     mode.setTooltip("Wet transient shaping after pitch, not separate pitch algorithms.");addAndMakeVisible(mode);
     loadPreset.setTooltip("Load a HALCYON preset.");savePreset.setTooltip("Save a HALCYON preset.");
-    loadPreset.onClick=[this]{choosePreset(false);};savePreset.onClick=[this]{choosePreset(true);};
+    loadPreset.onClick=[this]{showPresetMenu();};savePreset.onClick=[this]{choosePreset(true);};
     advanced.setTooltip("Show input, output and Stereo Link controls.");
     advanced.onClick=[this]{setAdvanced(!advancedOpen);};
     addAndMakeVisible(loadPreset);addAndMakeVisible(savePreset);addAndMakeVisible(advanced);
@@ -378,6 +392,36 @@ void HalcyonEditor::setAdvanced(bool show) {
     pitch.setVisible(!show);pitchValue.setVisible(true);
     input.setVisible(show);output.setVisible(show);stereoLink.setVisible(show);
     repaint();
+}
+void HalcyonEditor::showModeMenu() {
+    const int current = mode.getSelectedId();
+    const char* names[] = {"NEUTRAL", "SOFT", "PUNCH"};
+    std::vector<HalcyonMenu::Item> items;
+    for (int i = 0; i < 3; ++i)
+        items.push_back({names[i], current == i + 1, false, [this, i] {
+            mode.setSelectedId(i + 1, juce::sendNotificationSync);
+        }});
+    menu.show("TRANSIENT MODE", std::move(items), editorBoundsOf(mode), 176, *this);
+}
+void HalcyonEditor::showPresetMenu() {
+    std::vector<HalcyonMenu::Item> items;
+    auto files = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                     .findChildFiles(juce::File::findFiles, false, "*.hspreset");
+    std::sort(files.begin(), files.end(), [](const juce::File& a, const juce::File& b) {
+        return a.getFileName().compareIgnoreCase(b.getFileName()) < 0;
+    });
+    int shown = 0;
+    for (const auto& file : files) {
+        if (shown++ >= 8) break;
+        items.push_back({file.getFileNameWithoutExtension(), false, false, [this, file] {
+            const bool ok = processor.loadPresetFile(file);
+            presetStatus.setText(ok ? "LOADED: " + file.getFileNameWithoutExtension() : "INVALID PRESET",
+                                 juce::dontSendNotification);
+        }});
+    }
+    if (!items.empty()) items.push_back({"", false, true, {}});
+    items.push_back({"BROWSE...", false, false, [this] { choosePreset(false); }});
+    menu.show("LOAD PRESET", std::move(items), editorBoundsOf(loadPreset), 224, *this);
 }
 void HalcyonEditor::rebuildScaledPanel() {
     if (!panel.isValid() || getWidth() <= 0 || getHeight() <= 0) { scaledPanel = {}; return; }
