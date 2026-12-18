@@ -290,6 +290,7 @@ void WaveformDisplay::paint(juce::Graphics& g) {
 
 HalcyonEditor::HalcyonEditor(HalcyonProcessor& p) : AudioProcessorEditor(p), processor(p), waveform(p.getWaveformHistory()) {
     addAndMakeVisible(waveform);
+    addAndMakeVisible(pitchDisplay);
     panel=juce::ImageCache::getFromMemory(BinaryData::reference_panel_jpg,BinaryData::reference_panel_jpgSize);
     setLookAndFeel(&look);
     addChildComponent(menu);
@@ -447,6 +448,7 @@ void HalcyonEditor::resized() {
     fine.setBounds(344,524,70,78);stereo.setBounds(489,524,70,78);
     bypass.setBounds(696,535,78,39);
     waveform.setBounds(329,398,242,68);
+    pitchDisplay.setBounds(329,468,242,20);
     input.setBounds(318,131,90,105);output.setBounds(490,131,90,105);
     stereoLink.setBounds(333,264,235,32);
     creatorCredit.setBounds(166,59,130,16);
@@ -454,9 +456,10 @@ void HalcyonEditor::resized() {
     loadPreset.setBounds(537,23,61,25);savePreset.setBounds(604,23,61,25);advanced.setBounds(671,23,94,25);
     // Transform in parent coordinates so paint and hit-testing share the same
     // design-space geometry, while retaining readable 85% sizing.
-    const std::array<juce::Component*,18> controls{{&pitch, &pitchValue, &mix, &character,
+    const std::array<juce::Component*,19> controls{{&pitch, &pitchValue, &mix, &character,
                             &formant, &mode, &fine, &stereo, &bypass, &input, &output,
-                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced, &waveform, &creatorCredit}};
+                            &stereoLink, &presetStatus, &loadPreset, &savePreset, &advanced, &waveform,
+                            &pitchDisplay, &creatorCredit}};
     for (auto* component : controls)
         component->setTransform(juce::AffineTransform::scale(designScale));
     rebuildScaledPanel();
