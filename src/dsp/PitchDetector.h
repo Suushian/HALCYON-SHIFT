@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 namespace halcyon {
 // Real-time fundamental-pitch estimate of the input signal.
@@ -38,6 +39,15 @@ public:
     void prepare(int sampleRate) {
         release();
         sampleRate_ = std::clamp(sampleRate, 8000, 192000);
+        ring_.assign(ringSize, 0.0f);
+        frame_.assign(fftSize, 0.0f);
+        re_.assign(fftSize, 0.0f);
+        im_.assign(fftSize, 0.0f);
+        window_.assign(fftSize, 0.0f);
+        magnitude_.assign(halfSize, 0.0f);
+        bitReverse_.assign(fftSize, 0);
+        cosTable_.assign(halfSize, 0.0f);
+        sinTable_.assign(halfSize, 0.0f);
         write_.store(0, std::memory_order_relaxed);
         lastSeen_ = 0;
         lastData_ = std::chrono::steady_clock::now();
@@ -62,7 +72,7 @@ public:
 
     // Audio thread: append the mono mix of the input. Lock-free, allocation-free.
     void push(const float* left, const float* right, int samples) noexcept {
-        if (left == nullptr || samples <= 0) return;
+        if (left == nullptr || samples <= 0 || ring_.empty()) return;
         uint64_t w = write_.load(std::memory_order_relaxed);
         for (int i = 0; i < samples; ++i) {
             const float mono = right != nullptr ? 0.5f * (left[i] + right[i]) : left[i];
@@ -151,6 +161,7 @@ private:
     }
 
     void analyse() {
+        if (ring_.empty()) return;
         const uint64_t write = write_.load(std::memory_order_acquire);
         const auto now = std::chrono::steady_clock::now();
         if (write == lastSeen_) {
@@ -256,17 +267,19 @@ private:
         smoothedFrequency_ = 0.0f;
     }
 
-    std::array<float, ringSize> ring_{};
+    // Large buffers live on the heap: the processor is often stack-allocated
+    // by hosts and tests, and 300 kB of arrays would risk a stack overflow.
+    std::vector<float> ring_;
     std::atomic<uint64_t> write_{0};
     std::thread thread_;
     std::atomic<bool> stop_{false};
     std::mutex waitMutex_;
     std::condition_variable waitCv_;
 
-    std::array<float, fftSize> frame_{}, re_{}, im_{}, window_{};
-    std::array<float, halfSize> magnitude_{};
-    std::array<int, fftSize> bitReverse_{};
-    std::array<float, halfSize> cosTable_{}, sinTable_{};
+    std::vector<float> frame_, re_, im_, window_;
+    std::vector<float> magnitude_;
+    std::vector<int> bitReverse_;
+    std::vector<float> cosTable_, sinTable_;
     std::array<Peak, maxPeaks> peaks_{};
     int sampleRate_ = 48000;
     int silence_ = 0, stable_ = 0;
