@@ -48,7 +48,7 @@ HalcyonProcessor::HalcyonProcessor()
       stereoWidth(parameters.getRawParameterValue("stereo_width")), mode(parameters.getRawParameterValue("mode")),
       stereoLink(parameters.getRawParameterValue("stereo_link")) {}
 HalcyonProcessor::~HalcyonProcessor() { stopTimer(); }
-void HalcyonProcessor::releaseResources() { stopTimer(); }
+void HalcyonProcessor::releaseResources() { stopTimer(); pitchDetector.release(); }
 void HalcyonProcessor::timerCallback() {
     if (pitchEngine.hasApartEngine() || apartUnavailable) return;
     if (stereoLink->load(std::memory_order_relaxed) >= 0.5f) return;
@@ -72,6 +72,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
         configurationSupported.store(false, std::memory_order_relaxed);
         delayLength = preparedChannels = 0;
         preparedSampleRate.store(0, std::memory_order_relaxed);
+        pitchDetector.release();
         inputPeak.clear(); outputPeak.clear(); waveform.clear();
         setLatencySamples(0); tailSeconds.store(0.0, std::memory_order_relaxed);
         return;
@@ -98,6 +99,7 @@ void HalcyonProcessor::prepareToPlay(double sampleRate, int) {
     widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
     transientMode.prepare(sampleRate, safeMode(mode->load()));
     characterStage.reset();
+    pitchDetector.prepare(int(sampleRate));
     pitchEngine.prepare(int(sampleRate), getTotalNumInputChannels(),
                         finiteOr(pitch->load(), 0.0f) + finiteOr(fine->load(), 0.0f) / 100.0f,
                         formant->load() >= 0.5f, stereoLink->load() >= 0.5f);
@@ -150,6 +152,7 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
         characterValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 1.0f, finiteOr(character->load(), 25.0f) / 100.0f));
         widthValue.setCurrentAndTargetValue(juce::jlimit(0.0f, 2.0f, finiteOr(stereoWidth->load(), 100.0f) / 100.0f));
         inputPeak.clear(); outputPeak.clear(); waveform.clear();
+        pitchDetector.reset();
     }
     const bool captureWaveform=waveformViewers.load(std::memory_order_acquire)>0;
     if (captureWaveform) {
@@ -170,6 +173,10 @@ void HalcyonProcessor::render(juce::AudioBuffer<float>& buffer, bool hostBypass)
                 inPeak = std::max(inPeak, std::abs(raw));
             }
         }
+        // Analyse the untouched input so the display follows the source pitch;
+        // the UI applies the current transpose to show the shifted note.
+        pitchDetector.push(rawBuffer[0].data(),
+                           preparedChannels == 2 ? rawBuffer[1].data() : nullptr, count);
         const float* inputs[] = {trimBuffer[0].data(),trimBuffer[1].data()};
         float* outputs[] = {wetBuffer[0].data(),wetBuffer[1].data()};
         // Once bypass or Mix=0 has fully settled, no wet signal can be heard:
